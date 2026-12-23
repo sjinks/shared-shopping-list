@@ -1,0 +1,92 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">Shopping List</string>
+  <string name="default_list">Groceries</string>
+  <string name="operation_failed">Could not save the change. Please try again.</string>
+  <string name="pair_failed">Could not connect. Check the server and invitation.</string>
+  <string name="conflict_notice">Some changes could not be applied because the shared list changed.</string>
+  <string name="undo">Undo</string>
+  <string name="item_removed">Item removed</string>
+  <string name="send_text_copy">Send text copy</string>
+  <string name="no_lists">No lists yet</string>
+  <string name="switch_list">Switch list. Current: %1$s</string>
+  <string name="new_list">New list</string>
+  <string name="progress">%1$d of %2$d checked</string>
+  <string name="list_actions">Options</string>
+  <string name="rename_list">Rename list</string>
+  <string name="share_live">Share live</string>
+  <string name="invite_partner">Invite household member</string>
+  <string name="manage_devices">Manage devices</string>
+  <string name="sync_now">Sync now</string>
+  <string name="delete_household">Delete shared household</string>
+  <string name="leave_household">Leave household</string>
+  <string name="forget_pairing">Disconnect locally</string>
+  <string name="delete_list">Delete list</string>
+  <string name="sync_auth">Access ended. Local copy is still available.</string>
+  <string name="sync_offline">Offline · pending: %1$d</string>
+  <string name="sync_failed">Sync failed · pending: %1$d</string>
+  <string name="sync_pending">Pending changes: %1$d</string>
+  <string name="syncing">Syncing…</string>
+  <string name="sync_done">Shared · up to date</string>
+  <string name="sync_conflict">Shared list changed. Review your items.</string>
+  <string name="sync_waiting">Waiting to sync</string>
+  <string name="empty_title">Ready to shop?</string>
+  <string name="empty_subtitle">Add your first item below.</string>
+  <string name="completed">In the basket</string>
+  <string name="add_suggestion">Add suggested item: %1$s</string>
+  <string name="add_item">Add</string>
+  <string name="share_confirm">Upload “%1$s” and its items to your configured test server so household members can edit it. Other lists stay private.</string>
+  <string name="delete_list_confirm">Delete “%1$s” and all its items? If shared, it will also be deleted for household members.</string>
+  <string name="delete">Delete</string>
+  <string name="forget_confirm">Keep a local copy and forget this pairing? This does not revoke the server device token or remove remote data.</string>
+  <string name="delete_household_confirm">Permanently delete all shared household data and revoke every linked device? A local copy stays here.</string>
+  <string name="leave_household_confirm">Revoke access for this device and keep a local copy? Other members keep the shared data.</string>
+  <string name="confirm">Confirm</string>
+  <string name="invite_explained">Single use. Expires in 15 minutes. Share with a trusted household member only.</string>
+  <string name="send_invite">Send invitation</string>
+  <string name="close">Close</string>
+  <string name="revoke_device">Revoke access</string>
+  <string name="revoke_confirm">Revoke shared-list access for %1$s?</string>
+  <string name="item_name">Item</string>
+  <string name="item_actions">Options for %1$s</string>
+  <string name="edit_item">Edit item</string>
+  <string name="move_up">Move up</string>
+  <string name="move_down">Move down</string>
+  <string name="list_name">List name</string>
+  <string name="save">Save</string>
+  <string name="cancel">Cancel</string>
+  <string name="quantity">Quantity (optional)</string>
+  <string name="note">Note (optional)</string>
+  <string name="development_sync_notice">Development only. No live service is configured. Pairing does not upload any lists until you choose Share live again.</string>
+  <string name="test_endpoint">Test server URL</string>
+  <string name="device_name">Device name</string>
+  <string name="join_household">Join household</string>
+  <string name="invite_code">Invitation code</string>
+  <string name="create_household">Create household</string>
+  <string name="import_items">Import items</string>
+  <string name="import_confirm">Add %2$d items to “%1$s”? Review before adding.</string>
+  <string-array name="common_grocery_items">
+    <item>Milk</item>
+    <item>Bread</item>
+    <item>Eggs</item>
+    <item>Butter</item>
+    <item>Cheese</item>
+    <item>Apples</item>
+    <item>Potatoes</item>
+    <item>Onions</item>
+    <item>Tomatoes</item>
+    <item>Cucumbers</item>
+    <item>Chicken</item>
+    <item>Rice</item>
+    <item>Pasta</item>
+    <item>Tea</item>
+    <item>Coffee</item>
+    <item>Sugar</item>
+    <item>Salt</item>
+    <item>Flour</item>
+    <item>Oil</item>
+    <item>Yogurt</item>
+  </string-array>
+  <string name="shared_list_option">%1$s · Shared</string>
+  <string name="local_list_option">%1$s · On this device</string>
+</resources>

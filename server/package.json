@@ -1,0 +1,19 @@
+{
+  "name": "shared-shopping-list-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "migrate:local": "wrangler d1 migrations apply DB --local",
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787",
+    "test": "tsc --noEmit false --outDir dist && node --test test/*.test.mjs",
+    "dev:miniflare": "tsc --noEmit false --outDir dist && node scripts/dev-local.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "miniflare": "5.20261217.1",
+    "typescript": "7.1.2",
+    "wrangler": "4.177.0"
+  }
+}

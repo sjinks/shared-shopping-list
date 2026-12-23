@@ -1,0 +1,121 @@
+package com.example.sharedshopping
+
+import android.content.Context
+import android.content.res.Configuration
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.json.JSONArray
+import org.json.JSONObject
+
+@RunWith(AndroidJUnit4::class)
+class ShoppingTest {
+    @get:Rule val compose=createAndroidComposeRule<MainActivity>()
+    private val ctx:Context get()=InstrumentationRegistry.getInstrumentation().targetContext
+    @Test fun quickAddCheckAndSeparateList() {
+        compose.waitUntil(5000){compose.onAllNodesWithTag("quick-add").fetchSemanticsNodes().isNotEmpty()}
+        val item="Test apples "+System.nanoTime()
+        compose.onNodeWithTag("quick-add").performTextInput(item)
+        compose.onNodeWithTag("add-item").performClick()
+        compose.waitUntil(5000){compose.onAllNodesWithText(item).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText(item).performClick()
+        compose.onNodeWithText(item).assertIsOn()
+        compose.onNodeWithTag("list-actions").performClick()
+        compose.onNodeWithText("New list").performClick()
+        val list="Market "+System.nanoTime()
+        compose.onNodeWithTag("list-name").performTextInput(list)
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5000){compose.onAllNodesWithText(list).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText(item).assertDoesNotExist()
+    }
+    @Test fun ukrainianStringsAreLocalized() {
+        val config=Configuration(ctx.resources.configuration)
+        config.setLocale(java.util.Locale.forLanguageTag("uk"))
+        val uk=ctx.createConfigurationContext(config)
+        assertEquals("Список покупок",uk.getString(R.string.app_name))
+        assertEquals("Додати",uk.getString(R.string.add_item))
+    }
+    @Test fun localEditingAndPendingOutboxSurviveReopen()=runBlocking {
+        val name="test-shopping-"+System.nanoTime()+".db"
+        try {
+            var db=Room.databaseBuilder(ctx,ShoppingDatabase::class.java,name).build()
+            val id:String; val item:String; var pending:String
+            try {
+                val r=ShoppingRepository(db,TestVault,FakeServer())
+                r.seed("Groceries");id=db.dao().allLists().single().id
+                item=r.addItem(id,"Молоко");r.patchItem(item,quantity="2 л")
+                r.pair("https://example.test","Phone",null)
+                r.shareList(id)
+                pending=db.dao().allOutbox().first().id
+                assertEquals(2,db.dao().allOutbox().size)
+                assertNotEquals("a".repeat(64),db.dao().session()?.encryptedToken)
+            }finally {db.close()}
+            db=Room.databaseBuilder(ctx,ShoppingDatabase::class.java,name).build()
+            try {assertEquals("2 л",db.dao().item(item)?.quantity);assertEquals(pending,db.dao().allOutbox().first().id);assertTrue(db.dao().list(id)?.shared==true)}
+            finally{db.close()}
+        }finally{ctx.deleteDatabase(name)}
+    }
+    @Test fun twoDevicesConvergeAndTransportRetryDoesNotDuplicate()=runBlocking {
+        val aDb=Room.inMemoryDatabaseBuilder(ctx,ShoppingDatabase::class.java).build()
+        val bDb=Room.inMemoryDatabaseBuilder(ctx,ShoppingDatabase::class.java).build()
+        try {
+            val server=FakeServer();val a=ShoppingRepository(aDb,TestVault,server);val b=ShoppingRepository(bDb,TestVault,server)
+            a.pair("https://example.test","A",null);b.pair("https://example.test","B","f".repeat(64))
+            val list=a.newList("Shared");val item=a.addItem(list,"Milk");a.shareList(list)
+            server.dropResponse=true
+            assertTrue(runCatching{a.sync()}.isFailure)
+            assertEquals(2,aDb.dao().allOutbox().size)
+            a.sync();b.sync()
+            assertEquals(1,bDb.dao().listItems(list).size)
+            a.patchItem(item,quantity="2 L")
+            b.patchItem(item,checked=true)
+            a.sync();b.sync();a.sync()
+            assertEquals(aDb.dao().item(item),bDb.dao().item(item))
+            assertEquals("2 L",bDb.dao().item(item)?.quantity)
+            assertTrue(bDb.dao().item(item)?.checked==true)
+            a.deleteItem(item);b.patchItem(item,note="Late edit")
+            a.sync();b.sync();a.sync()
+            assertNull(aDb.dao().item(item));assertNull(bDb.dao().item(item))
+            assertTrue(bDb.dao().allOutbox().isEmpty())
+        }finally{aDb.close();bDb.close()}
+    }
+}
+private object TestVault:TokenStore {
+    override fun seal(raw:String)="sealed:"+raw.reversed()
+    override fun open(sealed:String)=sealed.removePrefix("sealed:").reversed()
+}
+/** Tests transport retry and projection contract, not the production Worker implementation. */
+private class FakeServer:SyncTransport {
+    private val projection=Projection()
+    private val log=mutableListOf<Pair<Int,JSONObject>>()
+    private var sequence=0
+    private val receipts=mutableMapOf<String,Boolean>()
+    private var device=0
+    var dropResponse=false
+    override suspend fun call(endpoint:String,path:String,method:String,token:String?,body:JSONObject?):JSONObject {
+        if(path=="/v1/households"||path=="/v1/join") {
+            device++
+            return JSONObject().put("householdId","h").put("deviceId","d"+device).put("role",if(device==1)"owner" else "member").put("token",if(device==1)"a".repeat(64) else "b".repeat(64))
+        }
+        val after=body?.getLong("after")?:path.substringAfter("after=").toLong()
+        val acks=JSONArray()
+        body?.getJSONArray("mutations")?.let{ops->for(i in 0 until ops.length()){
+            val op=ops.getJSONObject(i); val id=op.getString("id")
+            val applied=receipts.getOrPut(id){
+                val before=projection.encode(); projection.apply(op);sequence++
+                (before!=projection.encode()).also { if(it) log+=sequence to op }
+            }
+            acks.put(JSONObject().put("id",id).put("status",if(applied)"applied" else "ignored"))
+        }}
+        if(dropResponse) {dropResponse=false;throw java.io.IOException()}
+        val changes=JSONArray();for((seq,op) in log.filter { it.first>after })changes.put(JSONObject().put("cursor",seq).put("mutation",op))
+        return JSONObject().put("cursor",sequence).put("hasMore",false).put("changes",changes).put("acks",acks)
+    }
+}

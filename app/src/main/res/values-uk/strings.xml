@@ -1,0 +1,92 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">Список покупок</string>
+  <string name="default_list">Продукти</string>
+  <string name="operation_failed">Не вдалося зберегти зміну. Спробуйте ще раз.</string>
+  <string name="pair_failed">Не вдалося підключитися. Перевірте сервер і запрошення.</string>
+  <string name="conflict_notice">Деякі зміни не вдалося застосувати, оскільки спільний список змінився.</string>
+  <string name="undo">Скасувати</string>
+  <string name="item_removed">Позицію видалено</string>
+  <string name="send_text_copy">Надіслати текстову копію</string>
+  <string name="no_lists">Поки немає списків</string>
+  <string name="switch_list">Змінити список. Поточний: %1$s</string>
+  <string name="new_list">Новий список</string>
+  <string name="progress">Позначено %1$d з %2$d</string>
+  <string name="list_actions">Параметри</string>
+  <string name="rename_list">Перейменувати список</string>
+  <string name="share_live">Спільний доступ</string>
+  <string name="invite_partner">Запросити члена родини</string>
+  <string name="manage_devices">Керувати пристроями</string>
+  <string name="sync_now">Синхронізувати зараз</string>
+  <string name="delete_household">Видалити спільну родину</string>
+  <string name="leave_household">Вийти зі спільної родини</string>
+  <string name="forget_pairing">Відключитися на цьому пристрої</string>
+  <string name="delete_list">Видалити список</string>
+  <string name="sync_auth">Доступ припинено. Локальна копія доступна.</string>
+  <string name="sync_offline">Немає зв’язку · очікує: %1$d</string>
+  <string name="sync_failed">Помилка синхронізації · очікує: %1$d</string>
+  <string name="sync_pending">Зміни в черзі: %1$d</string>
+  <string name="syncing">Синхронізація…</string>
+  <string name="sync_done">Спільний · синхронізовано</string>
+  <string name="sync_conflict">Спільний список змінився. Перегляньте позиції.</string>
+  <string name="sync_waiting">Очікування синхронізації</string>
+  <string name="empty_title">Готові до покупок?</string>
+  <string name="empty_subtitle">Додайте першу позицію нижче.</string>
+  <string name="completed">У кошику</string>
+  <string name="add_suggestion">Додати запропоновану позицію: %1$s</string>
+  <string name="add_item">Додати</string>
+  <string name="share_confirm">Завантажити список «%1$s» та його позиції на налаштований тестовий сервер для спільного редагування. Інші списки залишаться приватними.</string>
+  <string name="delete_list_confirm">Видалити список «%1$s» та всі його позиції? Якщо він спільний, його також буде видалено для членів родини.</string>
+  <string name="delete">Видалити</string>
+  <string name="forget_confirm">Зберегти локальну копію та забути підключення? Це не відкликає токен пристрою на сервері та не видаляє віддалені дані.</string>
+  <string name="delete_household_confirm">Назавжди видалити всі спільні дані родини та відкликати доступ усіх підключених пристроїв? Тут залишиться локальна копія.</string>
+  <string name="leave_household_confirm">Відкликати доступ цього пристрою та зберегти локальну копію? Спільні дані інших членів родини залишаться.</string>
+  <string name="confirm">Підтвердити</string>
+  <string name="invite_explained">Одноразове запрошення. Діє 15 хвилин. Надсилайте лише довіреному члену родини.</string>
+  <string name="send_invite">Надіслати запрошення</string>
+  <string name="close">Закрити</string>
+  <string name="revoke_device">Відкликати доступ</string>
+  <string name="revoke_confirm">Відкликати доступ до спільних списків для %1$s?</string>
+  <string name="item_name">Позиція</string>
+  <string name="item_actions">Параметри позиції %1$s</string>
+  <string name="edit_item">Редагувати позицію</string>
+  <string name="move_up">Перемістити вгору</string>
+  <string name="move_down">Перемістити вниз</string>
+  <string name="list_name">Назва списку</string>
+  <string name="save">Зберегти</string>
+  <string name="cancel">Скасувати</string>
+  <string name="quantity">Кількість (необов’язково)</string>
+  <string name="note">Примітка (необов’язково)</string>
+  <string name="development_sync_notice">Лише для розробки. Робочий сервер не налаштовано. Підключення не завантажує списки, доки ви повторно не виберете спільний доступ.</string>
+  <string name="test_endpoint">Адреса тестового сервера</string>
+  <string name="device_name">Назва пристрою</string>
+  <string name="join_household">Приєднатися до родини</string>
+  <string name="invite_code">Код запрошення</string>
+  <string name="create_household">Створити спільну родину</string>
+  <string name="import_items">Імпортувати позиції</string>
+  <string name="import_confirm">Додати позиції (%2$d) до списку «%1$s»? Перевірте перед додаванням.</string>
+  <string-array name="common_grocery_items">
+    <item>Молоко</item>
+    <item>Хліб</item>
+    <item>Яйця</item>
+    <item>Масло</item>
+    <item>Сир</item>
+    <item>Яблука</item>
+    <item>Картопля</item>
+    <item>Цибуля</item>
+    <item>Помідори</item>
+    <item>Огірки</item>
+    <item>Курка</item>
+    <item>Рис</item>
+    <item>Макарони</item>
+    <item>Чай</item>
+    <item>Кава</item>
+    <item>Цукор</item>
+    <item>Сіль</item>
+    <item>Борошно</item>
+    <item>Олія</item>
+    <item>Йогурт</item>
+  </string-array>
+  <string name="shared_list_option">%1$s · Спільний</string>
+  <string name="local_list_option">%1$s · На цьому пристрої</string>
+</resources>
