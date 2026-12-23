@@ -65,7 +65,7 @@ class LargeFontTest {
         compose.onNodeWithText(item).assertIsOn()
         val menu=compose.onNodeWithTag("list-actions").assertIsDisplayed().assertContentDescriptionEquals("List options")
         val bounds=menu.getUnclippedBoundsInRoot()
-        assertTrue(bounds.width>=48.dp && bounds.height>=48.dp)
+        assertTrue((bounds.right-bounds.left)>=48.dp && (bounds.bottom-bounds.top)>=48.dp)
         menu.performClick()
         compose.onNodeWithText("New list").assertIsDisplayed()
     }

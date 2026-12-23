@@ -23,7 +23,7 @@ class AccessibilityTest {
         compose.onNodeWithTag("list-selector").assertHasClickAction()
         val menu=compose.onNodeWithTag("list-actions").assertContentDescriptionEquals("List options").assertHasClickAction()
         val menuBounds=menu.getUnclippedBoundsInRoot()
-        assertTrue(menuBounds.width>=48.dp && menuBounds.height>=48.dp)
+        assertTrue((menuBounds.right-menuBounds.left)>=48.dp && (menuBounds.bottom-menuBounds.top)>=48.dp)
         compose.onRoot().tryPerformAccessibilityChecks()
         val item="Accessibility apples "+System.nanoTime()
         compose.onNodeWithTag("quick-add").performTextInput(item)
@@ -34,7 +34,7 @@ class AccessibilityTest {
         compose.onNodeWithTag("list-progress").assertIsDisplayed()
         val rowMenu=compose.onNodeWithContentDescription("Options for "+item).assertHasClickAction()
         val rowBounds=rowMenu.getUnclippedBoundsInRoot()
-        assertTrue(rowBounds.width>=48.dp && rowBounds.height>=48.dp)
+        assertTrue((rowBounds.right-rowBounds.left)>=48.dp && (rowBounds.bottom-rowBounds.top)>=48.dp)
         compose.onRoot().tryPerformAccessibilityChecks()
     }
 }
