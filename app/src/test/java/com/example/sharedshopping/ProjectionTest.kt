@@ -27,6 +27,26 @@ class ProjectionTest {
         assertTrue(parseSharedText("a".repeat(64)).isEmpty())
         assertTrue(parseSharedText(List(101){"milk"}.joinToString("\n")).isEmpty())
     }
+    @Test fun textExportRoundTripsFieldsAndCheckedState() {
+        val source=listOf(
+            ItemRow("i","l","Молоко — свіже (ферма)","2 л","Марка (А)",true),
+            ItemRow("j","l","Bread","1 pack","Note with backslash \\ and line\nchange")
+        )
+        val raw=formatSharedText("Продукти",source)
+        assertTrue(explicitExportHeader(raw))
+        assertEquals("Продукти",possibleImportTitle(raw))
+        val rows=parseImportRows(raw,skipHeading=true,formatted=true)
+        assertEquals(source.map{ImportRow(it.name,it.quantity,it.note,it.checked)},rows)
+        assertTrue(parseImportRows(formatSharedText("Empty",emptyList()),skipHeading=true,formatted=true).isEmpty())
+    }
+    @Test fun plainOrLegacyTextDoesNotSilentlyLoseFirstItem() {
+        val raw="Milk\n• Bread — 2 (fresh)"
+        assertFalse(explicitExportHeader(raw))
+        assertEquals(listOf(ImportRow("Milk"),ImportRow("Bread — 2 (fresh)")),parseImportRows(raw))
+        assertEquals(listOf(ImportRow("Bread","2","fresh")),parseImportRows(raw,skipHeading=true,formatted=true))
+        assertTrue(parseImportRows("# "+ "a".repeat(64)+"\n• Bread",true,true).isEmpty())
+        assertTrue(parseImportRows("Milk — token "+"b".repeat(64)).isEmpty())
+    }
     @Test fun endpointRejectsInsecureProductionAndRemoteHttp() {
         assertEquals("http://10.0.2.2:8787",validEndpoint("http://10.0.2.2:8787/",true))
         assertNull(validEndpoint("http://10.0.2.2:8787",false))

@@ -11,8 +11,8 @@
   <string name="no_lists">Поки немає списків</string>
   <string name="switch_list">Змінити список. Поточний: %1$s</string>
   <string name="new_list">Новий список</string>
-  <string name="progress">Позначено %1$d з %2$d</string>
-  <string name="list_actions">Параметри</string>
+  <string name="progress">У кошику: %1$d з %2$d</string>
+  <string name="list_actions">Параметри списку</string>
   <string name="rename_list">Перейменувати список</string>
   <string name="share_live">Спільний доступ</string>
   <string name="invite_partner">Запросити члена родини</string>
@@ -30,8 +30,8 @@
   <string name="sync_done">Спільний · синхронізовано</string>
   <string name="sync_conflict">Спільний список змінився. Перегляньте позиції.</string>
   <string name="sync_waiting">Очікування синхронізації</string>
-  <string name="empty_title">Готові до покупок?</string>
-  <string name="empty_subtitle">Додайте першу позицію нижче.</string>
+  <string name="empty_title">Список порожній</string>
+  <string name="empty_subtitle">Додайте покупки внизу. Позначайте їх у міру того, як купуєте.</string>
   <string name="completed">У кошику</string>
   <string name="add_suggestion">Додати запропоновану позицію: %1$s</string>
   <string name="add_item">Додати</string>
@@ -64,7 +64,7 @@
   <string name="invite_code">Код запрошення</string>
   <string name="create_household">Створити спільну родину</string>
   <string name="import_items">Імпортувати позиції</string>
-  <string name="import_confirm">Додати позиції (%2$d) до списку «%1$s»? Перевірте перед додаванням.</string>
+  <string name="import_confirm">Кількість покупок для списку «%1$s»: %2$d. Перевірте перед додаванням.</string>
   <string-array name="common_grocery_items">
     <item>Молоко</item>
     <item>Хліб</item>
@@ -89,4 +89,15 @@
   </string-array>
   <string name="shared_list_option">%1$s · Спільний</string>
   <string name="local_list_option">%1$s · На цьому пристрої</string>
+  <string name="quick_add_label">Що купити?</string>
+  <string name="quick_add_placeholder">Наприклад, молоко</string>
+  <string name="app_name_preview">Список покупок (тест)</string>
+  <string name="import_from_text">Імпортувати з тексту</string>
+  <string name="import_preview">Перегляд покупок</string>
+  <string name="import_paste_explanation">Вставте список покупок: по одній позиції в рядку. Перевірте перед збереженням.</string>
+  <string name="import_text_label">Текст списку</string>
+  <string name="import_title_checkbox">Перший рядок — заголовок: %1$s</string>
+  <string name="import_formatted_checkbox">Розпізнавати кількість і примітки в позначених рядках</string>
+  <string name="import_invalid">Немає коректних позицій. До 100 позицій (120 символів у назві), без секретних кодів.</string>
+  <string name="import_edit_text">Редагувати текст</string>
 </resources>

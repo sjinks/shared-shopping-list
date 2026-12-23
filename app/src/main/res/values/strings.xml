@@ -11,8 +11,8 @@
   <string name="no_lists">No lists yet</string>
   <string name="switch_list">Switch list. Current: %1$s</string>
   <string name="new_list">New list</string>
-  <string name="progress">%1$d of %2$d checked</string>
-  <string name="list_actions">Options</string>
+  <string name="progress">%1$d of %2$d in the basket</string>
+  <string name="list_actions">List options</string>
   <string name="rename_list">Rename list</string>
   <string name="share_live">Share live</string>
   <string name="invite_partner">Invite household member</string>
@@ -30,8 +30,8 @@
   <string name="sync_done">Shared · up to date</string>
   <string name="sync_conflict">Shared list changed. Review your items.</string>
   <string name="sync_waiting">Waiting to sync</string>
-  <string name="empty_title">Ready to shop?</string>
-  <string name="empty_subtitle">Add your first item below.</string>
+  <string name="empty_title">Your list is empty</string>
+  <string name="empty_subtitle">Add groceries below. Tap items to check them off as you shop.</string>
   <string name="completed">In the basket</string>
   <string name="add_suggestion">Add suggested item: %1$s</string>
   <string name="add_item">Add</string>
@@ -64,7 +64,7 @@
   <string name="invite_code">Invitation code</string>
   <string name="create_household">Create household</string>
   <string name="import_items">Import items</string>
-  <string name="import_confirm">Add %2$d items to “%1$s”? Review before adding.</string>
+  <string name="import_confirm">Items to add to “%1$s”: %2$d. Review before adding.</string>
   <string-array name="common_grocery_items">
     <item>Milk</item>
     <item>Bread</item>
@@ -89,4 +89,15 @@
   </string-array>
   <string name="shared_list_option">%1$s · Shared</string>
   <string name="local_list_option">%1$s · On this device</string>
+  <string name="quick_add_label">What to buy?</string>
+  <string name="quick_add_placeholder">e.g. Milk</string>
+  <string name="app_name_preview">Shopping List Preview</string>
+  <string name="import_from_text">Import from text</string>
+  <string name="import_preview">Preview items</string>
+  <string name="import_paste_explanation">Paste a shopping list, one item per line. Review it before saving.</string>
+  <string name="import_text_label">List text</string>
+  <string name="import_title_checkbox">First line is a title: %1$s</string>
+  <string name="import_formatted_checkbox">Interpret quantities and notes on marked lines</string>
+  <string name="import_invalid">No valid items. Use up to 100 items (120 characters per name) without secret codes.</string>
+  <string name="import_edit_text">Edit text</string>
 </resources>

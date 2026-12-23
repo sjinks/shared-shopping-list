@@ -149,11 +149,6 @@ internal fun createList(row:ListRow):JSONObject = mutation("list.create",row.id)
 internal fun createItem(row:ItemRow):JSONObject = mutation("item.create",row.listId,row.id).put("name",row.name)
     .put("quantity",row.quantity).put("note",row.note).put("checked",row.checked).put("position",row.position)
 
-/** Untrusted shared text: simple bounded lines only; the user reviews before importing. */
-internal fun parseSharedText(raw:String):List<String> {
-    if(raw.length>20_000)return emptyList()
-    val lines=raw.lineSequence().map { it.trim().removePrefix("• ").removePrefix("- ").trim() }
-        .filter { it.isNotEmpty() }.toList()
-    if(lines.size>100 || lines.any { !validName(it) || it.matches(Regex("(?i)[0-9a-f]{64}")) })return emptyList()
-    return lines
-}
+/** Plain list compatibility: use the same bounded parser and never infer a title. */
+internal fun parseSharedText(raw:String):List<String> =
+    parseImportRows(raw,skipHeading=false,formatted=false).map { it.name }

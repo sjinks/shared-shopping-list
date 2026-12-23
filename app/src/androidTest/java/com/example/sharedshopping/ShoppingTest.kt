@@ -3,6 +3,7 @@ package com.example.sharedshopping
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,6 +35,43 @@ class ShoppingTest {
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(5000){compose.onAllNodesWithText(list).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText(item).assertDoesNotExist()
+        compose.onNodeWithText("Your list is empty").assertIsDisplayed()
+        compose.onNodeWithTag("list-progress").assertDoesNotExist()
+        val selector=compose.onNodeWithTag("list-selector")
+        assertTrue(selector.getUnclippedBoundsInRoot().height >= 48.dp)
+        val overflow=compose.onNodeWithTag("list-actions").assertContentDescriptionEquals("List options")
+        assertTrue(overflow.getUnclippedBoundsInRoot().height >= 48.dp)
+        assertTrue(overflow.getUnclippedBoundsInRoot().width >= 48.dp)
+        selector.performClick()
+        compose.onNodeWithText("New list").assertIsDisplayed()
+
+    }
+    @Test fun pasteTextPreviewRequiresConfirmationAndImportsFields() {
+        compose.waitUntil(5000){compose.onAllNodesWithTag("quick-add").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("list-actions").performClick()
+        compose.onNodeWithText("New list").performClick()
+        val list="Paste "+System.nanoTime()
+        compose.onNodeWithTag("list-name").performTextInput(list)
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5000){compose.onAllNodesWithText(list).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("list-actions").performClick()
+        compose.onNodeWithText("Import from text").performClick()
+        val item="Молоко "+System.nanoTime()
+        compose.onNodeWithTag("import-text").performTextInput("# Source title\n✓ "+item+" — 2 л (Марка)")
+        compose.onNodeWithTag("import-preview").performClick()
+        compose.onNodeWithText("First line is a title: Source title").assertIsOn()
+        compose.onNodeWithText("2 л · Марка").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText(item).assertDoesNotExist()
+        compose.onNodeWithTag("list-actions").performClick()
+        compose.onNodeWithText("Import from text").performClick()
+        compose.onNodeWithTag("import-text").performTextInput("# Source title\n✓ "+item+" — 2 л (Марка)")
+        compose.onNodeWithTag("import-preview").performClick()
+        compose.onNodeWithTag("import-confirm").assertIsEnabled().performClick()
+        compose.waitUntil(5000){compose.onAllNodesWithText(item).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText(item).assertIsOn()
+        compose.onNodeWithText("2 л · Марка").assertIsDisplayed()
+        compose.onNodeWithText("Source title").assertDoesNotExist()
     }
     @Test fun ukrainianStringsAreLocalized() {
         val config=Configuration(ctx.resources.configuration)
@@ -41,6 +79,11 @@ class ShoppingTest {
         val uk=ctx.createConfigurationContext(config)
         assertEquals("Список покупок",uk.getString(R.string.app_name))
         assertEquals("Додати",uk.getString(R.string.add_item))
+        assertEquals("Що купити?",uk.getString(R.string.quick_add_label))
+        assertEquals("Список порожній",uk.getString(R.string.empty_title))
+        assertEquals("Параметри списку",uk.getString(R.string.list_actions))
+        assertEquals("Імпортувати з тексту",uk.getString(R.string.import_from_text))
+        assertEquals("Список покупок (тест)",uk.getString(R.string.app_name_preview))
     }
     @Test fun localEditingAndPendingOutboxSurviveReopen()=runBlocking {
         val name="test-shopping-"+System.nanoTime()+".db"

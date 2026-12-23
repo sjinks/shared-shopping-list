@@ -26,3 +26,35 @@ Start the local backend according to its development instructions, no deployment
 Server sequence/deltas and acknowledgements are applied transactionally with a persistent outbox and local projection. Token ciphertext is stored in the private Room database; the AES-GCM key is Android Keystore-backed. Android automatic backup and device transfer are excluded. No list contents or credentials are logged or sent to telemetry.
 
 The prototype has no deployed server URL, store publication, advertisements, paid billing, push notifications, account recovery, owner transfer, or production signing. Physical device and TalkBack/large-text accessibility verification, privacy review, production capacity/security review and user-authorized deployment remain gates.
+
+## 0.1.1 side-by-side UI preview
+
+The normal debug application ID remains `com.example.sharedshopping.dev`.
+A fresh development signing certificate cannot update an APK signed by a
+different certificate. To safely try the new UI without uninstalling or
+overwriting existing shopping lists, build a separate locally installable
+preview:
+
+```sh
+./gradlew -PsideBySidePreview=true :app:assembleDebug
+```
+
+This makes the debug ID `com.example.sharedshopping.preview` and uses a distinct
+localized launcher label. It has its own local database and device credentials.
+It does not copy, share, or modify data in the installed .dev app. Normal CI uses
+the default debug ID; the release application ID is unchanged.
+
+## Import from text (0.1.1)
+
+Choose a destination list, open its overflow menu, and select Import from text.
+Paste multiline plain text, then review the preview and confirm. Cancel leaves the
+list unchanged. Android's Share-to-Shopping-List action opens the same preview.
+Regular unmarked lines are retained as names; a possible title can be explicitly
+excluded. The new text copy format uses a readable `# List title` and bullet
+or check-mark rows, with escaped delimiters when needed; its preview defaults
+to recognizing the title and restoring quantities, notes and checked state.
+Older bullet lists offer the same heading/format interpretation controls, but
+leave them off by default to avoid silently discarding meaningful content.
+Inputs over 20,000 characters, over 100 items, invalid fields or secret-shaped
+64-hex tokens are rejected rather than partially imported. No clipboard data
+is read until the user explicitly pastes it.

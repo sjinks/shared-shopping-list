@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -18,7 +19,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -40,10 +48,10 @@ import kotlinx.coroutines.flow.*
 import java.io.IOException
 
 class MainActivity: ComponentActivity() {
-    private var incoming by mutableStateOf<List<String>>(emptyList())
+    private var incoming by mutableStateOf<String?>(null)
     private fun receive(intent:Intent?) {
         if(intent?.action==Intent.ACTION_SEND && intent.type=="text/plain") {
-            incoming=runCatching { parseSharedText(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()) }.getOrDefault(emptyList())
+            incoming=runCatching { intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().take(20_001) }.getOrDefault("")
         }
     }
     override fun onNewIntent(intent:Intent) { super.onNewIntent(intent); receive(intent) }
@@ -53,7 +61,7 @@ class MainActivity: ComponentActivity() {
         if(savedInstanceState==null)receive(intent)
         setContent {
             val model:ShoppingModel=viewModel()
-            MaterialTheme(colorScheme=shoppingColors(isSystemInDarkTheme())) { ShoppingScreen(model,incoming){incoming=emptyList()} }
+            MaterialTheme(colorScheme=shoppingColors(isSystemInDarkTheme())) { ShoppingScreen(model,incoming){incoming=null} }
             LaunchedEffect(model) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while(true) { model.refresh(); delay(if(model.syncState.value==SyncState.OFFLINE || model.syncState.value==SyncState.FAILED)30_000 else 8_000) }
@@ -91,7 +99,11 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
     fun rename(id:String,name:String)=operate { repo.renameList(id,name) }
     fun delete(id:String)=operate { repo.deleteList(id) }
     fun addItem(listId:String,name:String)=operate { repo.addItem(listId,name) }
-    fun importItems(listId:String,lines:List<String>)=operate { repo.importItems(listId,lines) }
+    fun importItems(listId:String,lines:List<ImportRow>,done:(Boolean)->Unit)=operate {
+        try { repo.importItems(listId,lines);done(true) }
+        catch(e:CancellationException){throw e}
+        catch(_:Throwable){done(false)}
+    }
     fun check(id:String,checked:Boolean)=operate { repo.patchItem(id,checked=checked) }
     fun edit(id:String,name:String,quantity:String,note:String)=operate { repo.patchItem(id,name,quantity,note) }
     fun move(id:String,direction:Int)=operate { repo.move(id,direction) }
@@ -127,7 +139,7 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun ShoppingScreen(model:ShoppingModel,incoming:List<String> = emptyList(),clearIncoming:()->Unit = {}) {
+@Composable internal fun ShoppingScreen(model:ShoppingModel,incoming:String? = null,clearIncoming:()->Unit = {}) {
     val lists by model.lists.collectAsStateWithLifecycle(); val allItems by model.items.collectAsStateWithLifecycle()
     val suggestions by model.suggestions.collectAsStateWithLifecycle(); val session by model.session.collectAsStateWithLifecycle()
     val pending by model.pending.collectAsStateWithLifecycle(); val syncState by model.syncState.collectAsStateWithLifecycle()
@@ -141,6 +153,7 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
     var input by rememberSaveable(selected?.id) { mutableStateOf("") }
     var listMenu by remember { mutableStateOf(false) }; var actionsMenu by remember { mutableStateOf(false) }
     var listDialog by remember { mutableStateOf<String?>(null) }
+    var pasteImport by remember { mutableStateOf(false) }
     var editItem by remember { mutableStateOf<ItemRow?>(null) }
     var pairDialog by remember { mutableStateOf(false) }
     var shareConfirm by remember { mutableStateOf(false) }; var deleteConfirm by remember { mutableStateOf(false) }
@@ -152,52 +165,56 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
     fun add(text:String) { val id=selected?.id?:return; if(validName(text)){ model.addItem(id,text);input="" } }
     fun shareText() {
         val l=selected?:return
-        val body=buildString { appendLine(l.name); listItems.forEach { append(if(it.checked) "✓ " else "• ");append(it.name)
-            if(it.quantity.isNotBlank())append(" — "+it.quantity); if(it.note.isNotBlank())append(" ("+it.note+")");appendLine() } }
+        val body=formatSharedText(l.name,listItems)
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,body),context.getString(R.string.send_text_copy)))
     }
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
-                Box {
-                    ActionSurface(
-                        text=selected?.name?:stringResource(R.string.no_lists),
-                        description=stringResource(R.string.switch_list,selected?.name?:stringResource(R.string.no_lists)),
-                        modifier=Modifier.fillMaxWidth().testTag("list-selector"),accent=true
-                    ){listMenu=true}
-                    DropdownMenu(expanded=listMenu,onDismissRequest={listMenu=false}) {
-                        lists.forEach { l -> DropdownMenuItem(text={Text(stringResource(if(l.shared)R.string.shared_list_option else R.string.local_list_option,l.name))},onClick={selectedId=l.id;listMenu=false}) }
-                        DropdownMenuItem(text={Text(stringResource(R.string.new_list))},onClick={listDialog="new";listMenu=false})
+            Column(Modifier.fillMaxWidth().zIndex(1f).background(MaterialTheme.colorScheme.background).padding(horizontal=12.dp,vertical=4.dp)) {
+                // The title itself is a list picker; the chevron and overflow are
+                // familiar navigation affordances, not oversized primary buttons.
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        ListTitle(
+                            name=selected?.name?:stringResource(R.string.no_lists),
+                            description=stringResource(R.string.switch_list,selected?.name?:stringResource(R.string.no_lists)),
+                            modifier=Modifier.fillMaxWidth().testTag("list-selector")
+                        ){listMenu=true}
+                        DropdownMenu(expanded=listMenu,onDismissRequest={listMenu=false}) {
+                            lists.forEach { l -> DropdownMenuItem(text={Text(stringResource(if(l.shared)R.string.shared_list_option else R.string.local_list_option,l.name))},onClick={selectedId=l.id;listMenu=false}) }
+                            DropdownMenuItem(text={Text(stringResource(R.string.new_list))},onClick={listDialog="new";listMenu=false})
+                        }
+                    }
+                    if(selected!=null) Box {
+                        IconControl(ControlGlyph.OVERFLOW,stringResource(R.string.list_actions),
+                            Modifier.testTag("list-actions")){actionsMenu=true}
+                        DropdownMenu(expanded=actionsMenu,onDismissRequest={actionsMenu=false}) {
+                            fun close(){ actionsMenu=false }
+                            DropdownMenuItem(text={Text(stringResource(R.string.new_list))},onClick={close();listDialog="new"})
+                            DropdownMenuItem(text={Text(stringResource(R.string.rename_list))},onClick={close();listDialog="rename"})
+                            DropdownMenuItem(text={Text(stringResource(R.string.send_text_copy))},onClick={close();shareText()})
+                            DropdownMenuItem(text={Text(stringResource(R.string.import_from_text))},onClick={close();pasteImport=true})
+                            if(BuildConfig.DEBUG) {
+                                if(session==null) DropdownMenuItem(text={Text(stringResource(R.string.share_live))},onClick={close();pairDialog=true})
+                                else {
+                                    if(!selected.shared) DropdownMenuItem(text={Text(stringResource(R.string.share_live))},onClick={close();shareConfirm=true})
+                                    if(session?.role=="owner") {
+                                        DropdownMenuItem(text={Text(stringResource(R.string.invite_partner))},onClick={close();model.invite { inviteCode=it }})
+                                        DropdownMenuItem(text={Text(stringResource(R.string.manage_devices))},onClick={close();model.devices{devices=it}})
+                                    }
+                                    DropdownMenuItem(text={Text(stringResource(R.string.sync_now))},onClick={close();scope.launch { model.refresh() }})
+                                    DropdownMenuItem(text={Text(stringResource(if(session?.role=="owner")R.string.delete_household else R.string.leave_household))},onClick={close();disconnectConfirm=true})
+                                    DropdownMenuItem(text={Text(stringResource(R.string.forget_pairing))},onClick={close();disconnectConfirm=false})
+                                }
+                            }
+                            DropdownMenuItem(text={Text(stringResource(R.string.delete_list))},onClick={close();deleteConfirm=true})
+                        }
                     }
                 }
                 if(selected!=null) {
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.progress,checked.size,listItems.size),style=MaterialTheme.typography.bodyMedium,
-                            color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.align(Alignment.CenterVertically).semantics{liveRegion=LiveRegionMode.Polite})
-                        Box {
-                            ActionSurface(stringResource(R.string.list_actions),modifier=Modifier.testTag("list-actions")){actionsMenu=true}
-                            DropdownMenu(expanded=actionsMenu,onDismissRequest={actionsMenu=false}) {
-                                fun close(){ actionsMenu=false }
-                                DropdownMenuItem(text={Text(stringResource(R.string.new_list))},onClick={close();listDialog="new"})
-                                DropdownMenuItem(text={Text(stringResource(R.string.rename_list))},onClick={close();listDialog="rename"})
-                                DropdownMenuItem(text={Text(stringResource(R.string.send_text_copy))},onClick={close();shareText()})
-                                if(BuildConfig.DEBUG) {
-                                    if(session==null) DropdownMenuItem(text={Text(stringResource(R.string.share_live))},onClick={close();pairDialog=true})
-                                    else {
-                                        if(!selected.shared) DropdownMenuItem(text={Text(stringResource(R.string.share_live))},onClick={close();shareConfirm=true})
-                                        if(session?.role=="owner") {
-                                            DropdownMenuItem(text={Text(stringResource(R.string.invite_partner))},onClick={close();model.invite { inviteCode=it }})
-                                            DropdownMenuItem(text={Text(stringResource(R.string.manage_devices))},onClick={close();model.devices{devices=it}})
-                                        }
-                                        DropdownMenuItem(text={Text(stringResource(R.string.sync_now))},onClick={close();scope.launch { model.refresh() }})
-                                        DropdownMenuItem(text={Text(stringResource(if(session?.role=="owner")R.string.delete_household else R.string.leave_household))},onClick={close();disconnectConfirm=true})
-                                        DropdownMenuItem(text={Text(stringResource(R.string.forget_pairing))},onClick={close();disconnectConfirm=false})
-                                    }
-                                }
-                                DropdownMenuItem(text={Text(stringResource(R.string.delete_list))},onClick={close();deleteConfirm=true})
-                            }
-                        }
-                    }
+                    if(listItems.isNotEmpty()) Text(stringResource(R.string.progress,checked.size,listItems.size),
+                        style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier=Modifier.padding(start=4.dp,bottom=6.dp).testTag("list-progress").semantics{liveRegion=LiveRegionMode.Polite})
                     if(selected.shared) Text(when {
                         syncState==SyncState.AUTH->stringResource(R.string.sync_auth)
                         syncState==SyncState.OFFLINE->stringResource(R.string.sync_offline,pending)
@@ -207,21 +224,31 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
                         syncState==SyncState.DONE->stringResource(R.string.sync_done)
                         syncState==SyncState.CONFLICT->stringResource(R.string.sync_conflict)
                         else->stringResource(R.string.sync_waiting)
-                    },color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall,modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+                    },color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(start=4.dp,bottom=6.dp).semantics{liveRegion=LiveRegionMode.Polite})
                 }
             }
             HorizontalDivider()
-            LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("checklist"),contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f).clipToBounds().testTag("checklist"),contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp)) {
                 if(selected==null) item {
-                    Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.no_lists),style=MaterialTheme.typography.titleLarge)
+                    Column(Modifier.fillParentMaxHeight().fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                        verticalArrangement=Arrangement.Center) {
+                        EmptyChecklistGlyph()
+                        Spacer(Modifier.height(16.dp))
+                        Text(stringResource(R.string.no_lists),style=MaterialTheme.typography.titleLarge,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        Spacer(Modifier.height(12.dp))
                         ActionSurface(stringResource(R.string.new_list),accent=true){listDialog="new"}
                     }
                 }
                 else if(listItems.isEmpty()) item {
-                    Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.empty_title),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
-                        Text(stringResource(R.string.empty_subtitle),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.fillParentMaxHeight().fillMaxWidth().padding(horizontal=24.dp,vertical=20.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                        EmptyChecklistGlyph()
+                        Spacer(Modifier.height(16.dp))
+                        Text(stringResource(R.string.empty_title),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold,
+                            textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        Spacer(Modifier.height(6.dp))
+                        Text(stringResource(R.string.empty_subtitle),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
                 items(unchecked,key={it.id}) { row ->
@@ -239,31 +266,33 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
                 }
             }
             SnackbarHost(snackbar,Modifier.padding(horizontal=8.dp))
-            if(selected!=null) Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp) {
-                Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
-                    val matches=if(input.isBlank()) emptyList() else (suggestions.map{it.name}+nativeSuggestions).distinctBy { it.lowercase(java.util.Locale.ROOT) }.filter { it.startsWith(input.trim(),true) && !it.equals(input.trim(),true) }.take(3)
-                    if(matches.isNotEmpty()) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        matches.forEach { name-> ActionSurface(name,description=stringResource(R.string.add_suggestion,name)){add(name)} }
-                    }
-                    val large=LocalDensity.current.fontScale>1.3f
-                    if(large) {
-                        EntryField(input,{input=it},{add(input)},Modifier.fillMaxWidth())
-                        ActionSurface(stringResource(R.string.add_item),Modifier.fillMaxWidth().testTag("add-item"),accent=true,enabled=validName(input)){add(input)}
-                    } else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        EntryField(input,{input=it},{add(input)},Modifier.weight(1f))
-                        ActionSurface(stringResource(R.string.add_item),Modifier.testTag("add-item"),accent=true,enabled=validName(input)){add(input)}
+            if(selected!=null) Surface(modifier=Modifier.zIndex(1f),color=MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxWidth()) {
+                    HorizontalDivider()
+                    Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
+                        val large=LocalDensity.current.fontScale>1.3f
+                        val matches=if(input.isBlank()) emptyList() else (suggestions.map{it.name}+nativeSuggestions).distinctBy { it.lowercase(java.util.Locale.ROOT) }.filter { it.startsWith(input.trim(),true) && !it.equals(input.trim(),true) }.take(if(large)1 else 3)
+                        if(matches.isNotEmpty()) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.padding(bottom=4.dp)) {
+                            matches.forEach { name-> ActionSurface(name,description=stringResource(R.string.add_suggestion,name)){add(name)} }
+                        }
+                        if(large) {
+                            EntryField(input,{input=it},{add(input)},Modifier.fillMaxWidth())
+                            AddControl(Modifier.fillMaxWidth().testTag("add-item"),validName(input)){add(input)}
+                        } else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            EntryField(input,{input=it},{add(input)},Modifier.weight(1f))
+                            AddControl(Modifier.testTag("add-item"),validName(input)){add(input)}
+                        }
                     }
                 }
             }
         }
     }
-    if(incoming.isNotEmpty() && selected!=null) {
-        AlertDialog(onDismissRequest=clearIncoming,title={Text(stringResource(R.string.import_items))},
-            text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
-                Text(stringResource(R.string.import_confirm,selected.name,incoming.size))
-                incoming.forEach { Text("• "+it,Modifier.padding(top=4.dp)) }
-            }},confirmButton={TextButton(onClick={model.importItems(selected.id,incoming);clearIncoming()}){Text(stringResource(R.string.import_items))}},
-            dismissButton={TextButton(onClick=clearIncoming){Text(stringResource(R.string.cancel))}})
+    if((incoming!=null || pasteImport) && selected!=null) {
+        val fromShare=incoming!=null
+        val dismiss={pasteImport=false;clearIncoming()}
+        TextImportDialog(selected.name,initial=incoming.orEmpty(),fromShare=fromShare,onDismiss=dismiss) { rows,finished ->
+            model.importItems(selected.id,rows){success->finished(success);if(success)dismiss()}
+        }
     }
     listDialog?.let { mode ->
         NameDialog(title=stringResource(if(mode=="new")R.string.new_list else R.string.rename_list),initial=if(mode=="new")"" else selected?.name.orEmpty(),onDismiss={listDialog=null}) { name ->
@@ -304,8 +333,67 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
 
 @Composable private fun EntryField(value:String,onChange:(String)->Unit,onAdd:()->Unit,modifier:Modifier) {
     OutlinedTextField(value,onValueChange={if(it.length<=120)onChange(it)},modifier=modifier.testTag("quick-add"),
-        label={Text(stringResource(R.string.item_name))},singleLine=true,
+        label={Text(stringResource(R.string.quick_add_label))},placeholder={Text(stringResource(R.string.quick_add_placeholder))},singleLine=true,
         keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={onAdd()}))
+}
+/** Vector controls keep actual clickable bounds at 48dp regardless of text or font scale. */
+private enum class ControlGlyph { CHEVRON, OVERFLOW }
+@Composable private fun Glyph(glyph:ControlGlyph,color:Color,modifier:Modifier=Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        val w=size.width;val h=size.height
+        when(glyph) {
+            ControlGlyph.CHEVRON -> {
+                drawLine(color,Offset(w*.28f,h*.40f),Offset(w*.50f,h*.62f),strokeWidth=w*.085f,cap=StrokeCap.Round)
+                drawLine(color,Offset(w*.50f,h*.62f),Offset(w*.72f,h*.40f),strokeWidth=w*.085f,cap=StrokeCap.Round)
+            }
+            ControlGlyph.OVERFLOW -> for(y in listOf(.26f,.50f,.74f))drawCircle(color,radius=w*.085f,center=Offset(w*.50f,h*y))
+        }
+    }
+}
+@Composable private fun ListTitle(name:String,description:String,modifier:Modifier,onClick:()->Unit) {
+    Surface(onClick=onClick,modifier=modifier.heightIn(min=48.dp).semantics { contentDescription=description;role=Role.Button },
+        color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onBackground,shape=MaterialTheme.shapes.medium) {
+        Row(Modifier.heightIn(min=48.dp).padding(start=4.dp,end=8.dp,top=4.dp,bottom=4.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            Text(name,Modifier.weight(1f,fill=false),style=MaterialTheme.typography.headlineSmall,
+                fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Spacer(Modifier.width(6.dp))
+            Glyph(ControlGlyph.CHEVRON,MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+@Composable private fun IconControl(glyph:ControlGlyph,description:String,modifier:Modifier=Modifier,onClick:()->Unit) {
+    Surface(onClick=onClick,modifier=modifier.size(48.dp).semantics { contentDescription=description;role=Role.Button },
+        shape=CircleShape,color=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurfaceVariant) {
+        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+            Glyph(glyph,MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+@Composable private fun AddControl(modifier:Modifier,enabled:Boolean,onClick:()->Unit) {
+    // Keep a word label rather than an ambiguous '+' for a first-time shopper.
+    Surface(onClick=onClick,enabled=enabled,modifier=modifier.heightIn(min=56.dp).semantics{role=Role.Button},
+        color=if(enabled)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor=if(enabled)MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        shape=MaterialTheme.shapes.medium) {
+        Box(Modifier.heightIn(min=56.dp).padding(horizontal=14.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
+            Text(stringResource(R.string.add_item),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold)
+        }
+    }
+}
+@Composable private fun EmptyChecklistGlyph() {
+    val ink=MaterialTheme.colorScheme.primary
+    Box(Modifier.size(68.dp).background(MaterialTheme.colorScheme.primaryContainer,CircleShape),contentAlignment=Alignment.Center) {
+        Canvas(Modifier.size(40.dp)) {
+            val w=size.width;val h=size.height;val line=w*.045f
+            drawRoundRect(ink,topLeft=Offset(w*.16f,h*.10f),size=Size(w*.68f,h*.80f),cornerRadius=CornerRadius(w*.08f),style=Stroke(line))
+            for(y in listOf(.33f,.55f,.74f)) {
+                drawLine(ink,Offset(w*.28f,h*(y-.02f)),Offset(w*.33f,h*(y+.03f)),line,cap=StrokeCap.Round)
+                drawLine(ink,Offset(w*.33f,h*(y+.03f)),Offset(w*.41f,h*(y-.06f)),line,cap=StrokeCap.Round)
+                drawLine(ink,Offset(w*.50f,h*y),Offset(w*.70f,h*y),line,cap=StrokeCap.Round)
+            }
+        }
+    }
 }
 @Composable private fun ActionSurface(text:String,modifier:Modifier=Modifier,description:String?=null,accent:Boolean=false,enabled:Boolean=true,onClick:()->Unit) {
     val semantics=if(description==null)Modifier else Modifier.semantics { contentDescription=description }
@@ -320,7 +408,7 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
 @Composable private fun GroceryRow(row:ItemRow,canUp:Boolean,canDown:Boolean,onToggle:(Boolean)->Unit,onEdit:()->Unit,onMove:(Int)->Unit,onDelete:()->Unit) {
     var menu by remember{mutableStateOf(false)}
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).heightIn(min=52.dp).toggleable(value=row.checked,role=Role.Checkbox,onValueChange=onToggle).padding(vertical=6.dp),
+        Row(Modifier.weight(1f).heightIn(min=52.dp).toggleable(value=row.checked,role=Role.Checkbox,onValueChange=onToggle).padding(vertical=4.dp),
             verticalAlignment=Alignment.CenterVertically) {
             Checkbox(row.checked,onCheckedChange=null,modifier=Modifier.padding(end=8.dp))
             Column(Modifier.weight(1f).padding(end=4.dp)) {
@@ -331,7 +419,7 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
             }
         }
         Box {
-            ActionSurface("⋯",description=stringResource(R.string.item_actions,row.name),modifier=Modifier.widthIn(min=48.dp).testTag("item-actions-"+row.id)){menu=true}
+            IconControl(ControlGlyph.OVERFLOW,stringResource(R.string.item_actions,row.name),Modifier.testTag("item-actions-"+row.id)){menu=true}
             DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
                 DropdownMenuItem(text={Text(stringResource(R.string.edit_item))},onClick={menu=false;onEdit()})
                 DropdownMenuItem(text={Text(stringResource(R.string.move_up))},enabled=canUp,onClick={menu=false;onMove(-1)})
@@ -340,7 +428,53 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
             }
         }
     }
-    HorizontalDivider(color=MaterialTheme.colorScheme.outline.copy(alpha=.35f))
+    HorizontalDivider(color=MaterialTheme.colorScheme.outline.copy(alpha=.22f))
+}
+@Composable private fun TextImportDialog(listName:String,initial:String,fromShare:Boolean,onDismiss:()->Unit,onImport:(List<ImportRow>,(Boolean)->Unit)->Unit) {
+    // Paste text is a transient value, not saved to Android's instance-state bundle.
+    var raw by remember(initial){mutableStateOf(initial)}
+    var preview by remember(initial,fromShare){mutableStateOf(fromShare)}
+    var heading by remember(initial){mutableStateOf(explicitExportHeader(initial))}
+    var formatted by remember(initial){mutableStateOf(explicitExportHeader(initial))}
+    val title=possibleImportTitle(raw)
+    var busy by remember{mutableStateOf(false)}
+    var failed by remember{mutableStateOf(false)}
+    val rows=if(preview)parseImportRows(raw,heading && title!=null,formatted) else emptyList()
+    val parseError=preview && rows.isEmpty()
+    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text(stringResource(if(preview)R.string.import_preview else R.string.import_from_text))},
+        text={Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            if(!preview) {
+                Text(stringResource(R.string.import_paste_explanation))
+                OutlinedTextField(raw,onValueChange={raw=it.take(20_001)},label={Text(stringResource(R.string.import_text_label))},
+                    modifier=Modifier.fillMaxWidth().testTag("import-text"),minLines=3,maxLines=6)
+            } else {
+                if(title!=null) Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(heading,enabled=!busy,role=Role.Checkbox,onValueChange={heading=it;failed=false}).padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Checkbox(heading,null);Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.import_title_checkbox,title))
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(formatted,enabled=!busy,role=Role.Checkbox,onValueChange={formatted=it;failed=false}).padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Checkbox(formatted,null);Spacer(Modifier.width(8.dp));Text(stringResource(R.string.import_formatted_checkbox))
+                }
+                if(parseError) Text(stringResource(R.string.import_invalid),color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("import-invalid").semantics{liveRegion=LiveRegionMode.Polite})
+                else {
+                    Text(stringResource(R.string.import_confirm,listName,rows.size),fontWeight=FontWeight.SemiBold)
+                    rows.forEach { row->
+                        Column(Modifier.fillMaxWidth()) {
+                            Text((if(row.checked)"✓ " else "• ")+row.name)
+                            val details=listOf(row.quantity,row.note).filter{it.isNotBlank()}.joinToString(" · ")
+                            if(details.isNotEmpty()) Text(details,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if(failed)Text(stringResource(R.string.operation_failed),color=MaterialTheme.colorScheme.error)
+                if(!fromShare) TextButton(enabled=!busy,onClick={preview=false;failed=false}){Text(stringResource(R.string.import_edit_text))}
+            }
+        }},confirmButton={
+            if(preview)TextButton(enabled=rows.isNotEmpty()&&!busy,modifier=Modifier.testTag("import-confirm"),onClick={busy=true;failed=false;onImport(rows){ok->busy=false;failed=!ok}}){Text(stringResource(R.string.import_items))}
+            else TextButton(enabled=raw.isNotBlank(),modifier=Modifier.testTag("import-preview"),onClick={
+                heading=explicitExportHeader(raw);formatted=heading;preview=true
+            }){Text(stringResource(R.string.import_preview))}
+        },dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(R.string.cancel))}})
 }
 @Composable private fun NameDialog(title:String,initial:String,onDismiss:()->Unit,onSave:(String)->Unit) {
     var name by rememberSaveable { mutableStateOf(initial) }

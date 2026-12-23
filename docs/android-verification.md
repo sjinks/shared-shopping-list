@@ -1,5 +1,24 @@
 # Android verification
 
+## 0.1.1 UI and text import update (2026-12-24)
+
+- Refined the shopping-first interface after physical-phone feedback: compact
+  title/list selector and chevron, accessible 48dp overflow menus, secondary
+  progress, a clearer empty state, and persistent quick-add controls. Clip
+  scrolling content against fixed controls and adapt to enlarged text.
+- Added explicit Import from text with paste, editable preview and
+  confirmation. The text export includes a marked title, checked state, quantity
+  and note with escaped delimiters. The preview distinguishes formatted copies
+  from ordinary text and offers explicit first-line handling; cancellation
+  does not add items. Android's existing share-in uses the same review.
+- Added targeted unit and instrumentation tests, including actual Android
+  200% system font size (restored after test) and UI import round trip. Runtime
+  result is pending a new emulator run. No automated accessibility suppression.
+- A separately installable debug preview is available with
+  -PsideBySidePreview=true so a fresh debug signature does not require removing
+  a prior .dev install. It has a distinct application ID, launcher label and
+  independent local data. Production application ID remains unchanged.
+
 The prototype uses Kotlin/Compose/Room, JDK 21, Gradle 8.13, API 36 compile
 SDK, minimum API 26, and a separate debug application ID.
 

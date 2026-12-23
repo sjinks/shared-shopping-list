@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+val sideBySidePreview = providers.gradleProperty("sideBySidePreview").orNull == "true"
+
 android {
     namespace = "com.example.sharedshopping"
     compileSdk = 36
@@ -11,9 +13,10 @@ android {
         applicationId = "com.example.sharedshopping"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["launcherLabel"] = "@string/app_name"
     }
     testOptions {
         managedDevices {
@@ -27,7 +30,10 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix = ".dev" }
+        debug {
+            applicationIdSuffix = if(sideBySidePreview) ".preview" else ".dev"
+            if(sideBySidePreview) manifestPlaceholders["launcherLabel"] = "@string/app_name_preview"
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {

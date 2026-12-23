@@ -116,11 +116,12 @@ internal class ShoppingRepository(
         if(list.shared) queue(createItem(row))
         row.id
     }
-    suspend fun importItems(listId:String,lines:List<String>)=db.withTransaction {
-        require(lines.size in 1..100 && lines.all(::validName))
+    suspend fun importItems(listId:String,lines:List<ImportRow>)=db.withTransaction {
+        require(lines.size in 1..100 && lines.all(::validImportedRow))
         val list=requireNotNull(dao.list(listId)); var position=dao.listItems(listId).lastOrNull()?.position
-        lines.forEach { name->
-            position=positionAfter(position);val row=ItemRow(uid(),listId,name.trim(),position=position!!)
+        lines.forEach { item->
+            position=positionAfter(position)
+            val row=ItemRow(uid(),listId,item.name.trim(),item.quantity.trim(),item.note.trim(),item.checked,position!!)
             dao.putItem(row)
             dao.putSuggestion(SuggestionRow(row.name.lowercase(java.util.Locale.ROOT),row.name,System.currentTimeMillis()))
             if(list.shared)queue(createItem(row))

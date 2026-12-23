@@ -1,6 +1,8 @@
 package com.example.sharedshopping
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +21,9 @@ class AccessibilityTest {
         compose.enableAccessibilityChecks()
         compose.waitUntil(5000){compose.onAllNodesWithTag("quick-add").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("list-selector").assertHasClickAction()
+        val menu=compose.onNodeWithTag("list-actions").assertContentDescriptionEquals("List options").assertHasClickAction()
+        val menuBounds=menu.getUnclippedBoundsInRoot()
+        assertTrue(menuBounds.width>=48.dp && menuBounds.height>=48.dp)
         compose.onRoot().tryPerformAccessibilityChecks()
         val item="Accessibility apples "+System.nanoTime()
         compose.onNodeWithTag("quick-add").performTextInput(item)
@@ -26,6 +31,10 @@ class AccessibilityTest {
         compose.waitUntil(5000){compose.onAllNodesWithText(item).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText(item).assertIsOff().performClick()
         compose.onNodeWithText(item).assertIsOn()
+        compose.onNodeWithTag("list-progress").assertIsDisplayed()
+        val rowMenu=compose.onNodeWithContentDescription("Options for "+item).assertHasClickAction()
+        val rowBounds=rowMenu.getUnclippedBoundsInRoot()
+        assertTrue(rowBounds.width>=48.dp && rowBounds.height>=48.dp)
         compose.onRoot().tryPerformAccessibilityChecks()
     }
 }
