@@ -56,6 +56,11 @@ class LargeFontTest {
         compose.onNodeWithText("Your list is empty").assertIsDisplayed()
 
         val entry=compose.onNodeWithTag("quick-add").assertIsDisplayed()
+        val fieldBounds=entry.getUnclippedBoundsInRoot()
+        val buttonBounds=compose.onNodeWithTag("add-item").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(kotlin.math.abs((fieldBounds.left-buttonBounds.left).value)<=1f)
+        assertTrue(kotlin.math.abs((fieldBounds.right-buttonBounds.right).value)<=1f)
+        assertTrue((buttonBounds.top-fieldBounds.bottom)>=7.dp)
         val item="Milk "+System.nanoTime()
         entry.performTextInput(item)
         compose.onNodeWithTag("add-item").assertIsDisplayed().assertHasClickAction().performClick()

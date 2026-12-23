@@ -277,8 +277,10 @@ internal class ShoppingModel(app:Application):AndroidViewModel(app) {
                         }
                         if(large) {
                             EntryField(input,{input=it},{add(input)},Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(8.dp))
                             AddControl(Modifier.fillMaxWidth().testTag("add-item"),validName(input)){add(input)}
-                        } else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        // OutlinedTextField reserves extra space above its visual border for the floating label.
+                        } else Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             EntryField(input,{input=it},{add(input)},Modifier.weight(1f))
                             AddControl(Modifier.testTag("add-item"),validName(input)){add(input)}
                         }

@@ -17,6 +17,21 @@ import org.junit.runner.RunWith
 @OptIn(ExperimentalTestApi::class)
 class AccessibilityTest {
     @get:Rule val compose=createAndroidComposeRule<MainActivity>()
+    @Test fun quickAddAlignsWithFieldBeforeAndAfterInput() {
+        compose.waitUntil(5000){compose.onAllNodesWithTag("quick-add").fetchSemanticsNodes().isNotEmpty()}
+        val entry=compose.onNodeWithTag("quick-add").assertIsDisplayed()
+        val add=compose.onNodeWithTag("add-item").assertIsDisplayed()
+        fun assertAligned() {
+            val field=entry.getUnclippedBoundsInRoot()
+            val button=add.getUnclippedBoundsInRoot()
+            assertTrue(kotlin.math.abs((field.bottom-button.bottom).value)<=1f)
+            assertTrue(button.left>=field.right && (button.bottom-button.top)>=56.dp)
+        }
+        assertAligned()
+        entry.performTextInput("Example item")
+        add.assertIsEnabled()
+        assertAligned()
+    }
     @Test fun mainChecklistControlsPassAccessibilityChecks() {
         compose.enableAccessibilityChecks()
         compose.waitUntil(5000){compose.onAllNodesWithTag("quick-add").fetchSemanticsNodes().isNotEmpty()}
