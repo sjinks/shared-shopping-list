@@ -45,6 +45,8 @@ class AccessibilityTest {
         compose.onNodeWithTag("add-item").assertHasClickAction().performClick()
         compose.waitUntil(5000){compose.onAllNodesWithText(item).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText(item).assertIsOff().performClick()
+        // The click/import invokes an asynchronous Room write and Flow emission.
+        compose.waitUntil(5000){compose.onAllNodes(hasText(item) and isOn()).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText(item).assertIsOn()
         compose.onNodeWithTag("list-progress").assertIsDisplayed()
         val rowMenu=compose.onNodeWithContentDescription("Options for "+item).assertHasClickAction()

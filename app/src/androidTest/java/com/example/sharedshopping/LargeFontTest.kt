@@ -67,6 +67,8 @@ class LargeFontTest {
         compose.waitUntil(5000){compose.onAllNodesWithText(item).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("checklist").performScrollToNode(hasText(item))
         compose.onNodeWithText(item).assertIsOff().performClick()
+        // The click/import invokes an asynchronous Room write and Flow emission.
+        compose.waitUntil(5000){compose.onAllNodes(hasText(item) and isOn()).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText(item).assertIsOn()
         val menu=compose.onNodeWithTag("list-actions").assertIsDisplayed().assertContentDescriptionEquals("List options")
         val bounds=menu.getUnclippedBoundsInRoot()

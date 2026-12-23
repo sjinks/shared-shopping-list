@@ -27,6 +27,8 @@ class ShoppingTest {
         compose.onNodeWithTag("add-item").performClick()
         compose.waitUntil(5000){compose.onAllNodesWithText(item).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText(item).performClick()
+        // The click/import invokes an asynchronous Room write and Flow emission.
+        compose.waitUntil(5000){compose.onAllNodes(hasText(item) and isOn()).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText(item).assertIsOn()
         compose.onNodeWithTag("list-actions").performClick()
         compose.onNodeWithText("New list").performClick()
@@ -71,6 +73,8 @@ class ShoppingTest {
         compose.onNodeWithTag("import-preview").performClick()
         compose.onNodeWithTag("import-confirm").assertIsEnabled().performClick()
         compose.waitUntil(5000){compose.onAllNodesWithText(item).fetchSemanticsNodes().isNotEmpty()}
+        // The click/import invokes an asynchronous Room write and Flow emission.
+        compose.waitUntil(5000){compose.onAllNodes(hasText(item) and isOn()).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText(item).assertIsOn()
         compose.onNodeWithText("2 л · Марка").assertIsDisplayed()
         compose.onNodeWithText("Source title").assertDoesNotExist()
