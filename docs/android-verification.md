@@ -11,8 +11,8 @@ Android instrumentation tests cover persisted Room drafts/outbox after reopen,
 a two-device simulated sync that retries an accepted-but-lost response and
 preserves distinct field edits, deletion versus stale edit, actual UI quick add
 and checked semantics, switching lists, Ukrainian resources, and Android 14+
-Accessibility Test Framework checks. The test APK must be executed on a real or
-accelerated emulator before these are considered runtime-verified.
+Accessibility Test Framework checks. These five tests passed on an accelerated API 34 Android emulator
+in [CI run #1](https://github.com/sjinks/shared-shopping-list/actions/runs/51449746460).
 
 A separate server test suite uses real D1 in the local Worker runtime. This
 does not prove actual Android + HTTP integration. Two test devices against the
@@ -31,7 +31,15 @@ normal app-scoped dynamic receiver permission. Ukrainian launcher label verified
 - Debug app SHA-256: `504e9281ea79e1536d61d15ad6e99323bb8b64eb2f4da7b4d02c5f3c94462f45`
 - Instrumentation APK SHA-256: `0a969286144d2dab98350f40f4c5ee1eacea10400668fea2d362fa1c38d26409`
 
-Android instrumentation remains compiled, not executed; no physical Android
-device or accelerated emulator was available for this separate project.
+## CI result, 2026-12-24
+
+[Android validation run #1](https://github.com/sjinks/shared-shopping-list/actions/runs/51449746460)
+executed the five instrumentation tests on the Pixel 2 API 34 emulator:
+**5 passed, 0 failures, 0 errors, 0 skipped**. The JVM test and lint step also
+succeeded. The test suite includes the Android Accessibility Test Framework;
+manual TalkBack, large-font and dark mode verification remain separate.
+The sync integration test uses simulated Android transport; actual two-device
+HTTP sync against a live test service remains unverified. No service deployed.
+The app source and previously delivered APK are unchanged.
 
 Lint: 0 errors, 10 warnings
