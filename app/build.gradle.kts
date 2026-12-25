@@ -16,6 +16,7 @@ android {
         versionCode = 3
         versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["localSync"] = providers.gradleProperty("localSyncTest").orElse("false").get()
         manifestPlaceholders["launcherLabel"] = "@string/app_name"
     }
     testOptions {

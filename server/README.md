@@ -28,6 +28,18 @@ Alternatively, `npm run dev:miniflare` starts the actual local Workers runtime +
 
 Run `npm test`: TypeScript compilation and Node test harness execute HTTP requests against workerd using Miniflare and the actual D1 binding, applying the production-style SQL migration to an isolated database. Tests verify concurrent invite capture, expiry, sharing, cross-household isolation, exact retries and atomic conflict rollback, per-field concurrent updates, tombstones, cursor paging, revoke, leave, cascade deletion, input and rate bounds. Wrangler local migration also independently verified. The cloud host's Wrangler dev terminal UI may fail when enumerating interfaces; the Miniflare test harness avoids that UI.
 
+## Android client-to-local-Worker test
+
+On an isolated host with accelerated Android emulation, start `npm run dev:miniflare` in this directory and confirm `http://127.0.0.1:8787/v1/health` succeeds. From the repository root, run:
+
+```sh
+./gradlew :app:pixel2api34DebugAndroidTest -PlocalSyncTest=true
+```
+
+The manual Android device workflow also exposes the optional `live_sync` checkbox, starting the local Worker on the public standard runner only for that run. No Cloudflare credentials or deployment, no runner cache or uploaded artifacts. Without the explicit flag the network test is skipped; with it, an unreachable Worker fails the test.
+
+This exercises two separate persistent Room client stores and the real Android HTTP transport and Keystore against actual Workers/D1. It checks pairing without implicit list upload, explicit sharing, member edits queued during an injected connection failure, reopen with pending edits, a lost response after a committed mutation, exact replay, convergence and local-list isolation. It does not exercise two separate emulator OS instances, their UI, or airplane-mode connectivity. Those remain distinct acceptance tests.
+
 ## Before any real deployment or commercial release
 
 - Obtain explicit authorization for a production account/resource and separate config; real D1 ID, HTTPS endpoint, secret HMAC key, secure deployment identity, secrets rotation, scoped access, backup and cost/quota controls. No paid resources without permission.
