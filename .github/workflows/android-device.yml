@@ -66,16 +66,24 @@ jobs:
           ./gradlew --no-daemon :app:pixel2api34DebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect "${args[@]}"
       - name: Summarize instrumented tests
         if: always()
+        env:
+          LOCAL_SYNC: ${{ inputs.live_sync }}
         shell: bash
         run: |
           python - <<'PYTHON'
           from pathlib import Path
+          import os
           import xml.etree.ElementTree as ET
+          live_sync_results = []
           for path in Path("app/build/outputs/androidTest-results").rglob("*.xml"):
               root = ET.parse(path).getroot()
               if root.tag == "testsuite":
-                  print(f"{root.get('name')}: tests={root.get('tests')}, failures={root.get('failures')}, errors={root.get('errors')}")
+                  print(f"{root.get('name')}: tests={root.get('tests')}, failures={root.get('failures')}, errors={root.get('errors')}, skipped={root.get('skipped')}")
                   for case in root.findall("testcase"):
+                      if case.get("classname") == "com.example.sharedshopping.LocalWorkerSyncTest":
+                          passed = all(case.find(tag) is None for tag in ("failure", "error", "skipped"))
+                          live_sync_results.append(passed)
+                          print(f"{case.get('classname')}.{case.get('name')}: {'passed' if passed else 'not passed'}")
                       for failure in case.findall("failure") + case.findall("error"):
                           print(f"{case.get('classname')}.{case.get('name')}:")
                           # UTP commonly writes the diagnostic and stack trace as
@@ -86,4 +94,6 @@ jobs:
                               print(message)
                           if details and details != message:
                               print(details)
+          if os.environ.get("LOCAL_SYNC") == "true" and (not live_sync_results or not all(live_sync_results)):
+              raise SystemExit("Opted-in LocalWorkerSyncTest did not run successfully")
           PYTHON
