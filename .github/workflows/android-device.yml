@@ -1,6 +1,11 @@
 name: Android device validation
 on:
   workflow_dispatch:
+    inputs:
+      live_sync:
+        description: Test two Android client stores against the local Worker
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -22,8 +27,43 @@ jobs:
           "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'platform-tools' 'system-images;android-34;default;x86_64'
       - name: Unit tests and lint
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug
+      - uses: actions/setup-node@v6
+        if: inputs.live_sync
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Run managed emulator tests
-        run: ./gradlew --no-daemon :app:pixel2api34DebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+        env:
+          LOCAL_SYNC: ${{ inputs.live_sync }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$LOCAL_SYNC" == "true" ]]; then
+            (
+              cd server
+              npm ci --no-audit --no-fund
+              npm exec -- tsc --noEmit false --outDir dist
+            )
+            (cd server; exec node scripts/dev-local.mjs) > "$RUNNER_TEMP/shopping-worker.log" 2>&1 &
+            worker=$!
+            trap 'kill "$worker" 2>/dev/null || true; wait "$worker" 2>/dev/null || true' EXIT
+            ready=false
+            for attempt in $(seq 1 60); do
+              if curl --noproxy '*' --silent --fail --max-time 2 http://127.0.0.1:8787/v1/health; then
+                ready=true
+                break
+              fi
+              kill -0 "$worker" 2>/dev/null || break
+              sleep 1
+            done
+            if [[ "$ready" != true ]]; then
+              cat "$RUNNER_TEMP/shopping-worker.log"
+              exit 1
+            fi
+            args+=("-PlocalSyncTest=true")
+          fi
+          ./gradlew --no-daemon :app:pixel2api34DebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect "${args[@]}"
       - name: Summarize instrumented tests
         if: always()
         shell: bash
