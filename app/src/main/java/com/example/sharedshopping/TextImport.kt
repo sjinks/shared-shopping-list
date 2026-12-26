@@ -1,19 +1,17 @@
 package com.example.sharedshopping
 
-/** User-reviewed import data. Titles are not silently treated as metadata. */
-internal data class ImportRow(
-    val name: String,
-    val quantity: String = "",
-    val note: String = "",
-    val checked: Boolean = false
-)
 private val secretShape = Regex("(?i)(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 internal fun validImportedRow(row: ImportRow): Boolean =
-    validName(row.name) && validText(row.quantity, 40) && validText(row.note, 240) &&
+    validName(row.name) && validText(row.quantity, MAX_QUANTITY_LENGTH) && validText(row.note, MAX_NOTE_LENGTH) &&
         listOf(row.name, row.quantity, row.note).none { secretShape.containsMatchIn(it) }
 
-internal fun textImportLines(raw: String): List<String> =
-    if (raw.length > 20_000) emptyList() else raw.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+internal fun textImportLines(raw: String): List<String> = if (raw.length >
+    MAX_IMPORT_TEXT_LENGTH
+) {
+    emptyList()
+} else {
+    raw.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+}
 
 private fun marked(line: String) = line.startsWith("• ") || line.startsWith("✓ ") || line.startsWith("- ")
 internal fun explicitExportHeader(raw: String): Boolean {
@@ -29,25 +27,6 @@ internal fun possibleImportTitle(raw: String): String? {
     }?.removePrefix("# ")?.take(240)
 }
 
-/** Keep the copy readable while escaping the few delimiters used by this format. */
-private fun encodeField(text: String): String = buildString {
-    text.forEach { c ->
-        when (c) {
-            '\\', '—', '(', ')' -> {
-                append('\\')
-                append(c)
-            }
-
-            '\n' -> append("\\n")
-
-            '\r' -> append("\\r")
-
-            '\t' -> append("\\t")
-
-            else -> append(c)
-        }
-    }
-}
 private fun decodeField(text: String): String = buildString {
     var i = 0
     while (i < text.length) {
@@ -90,24 +69,6 @@ private fun unescaped(text: String, index: Int): Boolean {
     }
     return slashes % 2 == 0
 }
-internal fun formatSharedText(title: String, rows: List<ItemRow>): String = buildString {
-    append("# ")
-    appendLine(encodeField(title))
-    rows.forEach {
-        append(if (it.checked) "✓ " else "• ")
-        append(encodeField(it.name))
-        if (it.quantity.isNotBlank()) {
-            append(" — ")
-            append(encodeField(it.quantity))
-        }
-        if (it.note.isNotBlank()) {
-            append(" (")
-            append(encodeField(it.note))
-            append(')')
-        }
-        appendLine()
-    }
-}
 private fun parseFormatted(text: String, checked: Boolean): ImportRow {
     var main = text
     var note = ""
@@ -119,9 +80,7 @@ private fun parseFormatted(text: String, checked: Boolean): ImportRow {
             main[i] == '(' && i > 0 && main[i - 1] == ' ' &&
                 unescaped(main, i)
         }
-        if (noteStart !=
-            null
-        ) {
+        if (noteStart != null) {
             note = decodeField(main.substring(noteStart + 1, main.lastIndex))
             main = main.substring(0, noteStart - 1)
         }
@@ -141,7 +100,7 @@ internal fun parseImportRows(raw: String, skipHeading: Boolean = false, formatte
     if (lines.isEmpty() || secretShape.containsMatchIn(raw)) return emptyList()
     if (skipHeading && possibleImportTitle(raw) == null) return emptyList()
     val selected = if (skipHeading) lines.drop(1) else lines
-    if (selected.size !in 1..100) return emptyList()
+    if (selected.size !in 1..MAX_IMPORT_ITEMS) return emptyList()
     val items = selected.map { line ->
         val checked = line.startsWith("✓ ")
         val name = line.removePrefix("• ").removePrefix("✓ ").removePrefix("- ").trim()
@@ -149,3 +108,7 @@ internal fun parseImportRows(raw: String, skipHeading: Boolean = false, formatte
     }
     return items.takeIf { it.all(::validImportedRow) }.orEmpty()
 }
+
+/** Plain list compatibility: use the same bounded parser and never infer a title. */
+internal fun parseSharedText(raw: String): List<String> =
+    parseImportRows(raw, skipHeading = false, formatted = false).map { it.name }

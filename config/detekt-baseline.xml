@@ -2,112 +2,62 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ComplexCondition:Model.kt$c.code in 0..8 || c.code in 11..12 || c.code in 14..31 || c.code == 127</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun TextImportDialog( listName: String, initial: String, fromShare: Boolean, onDismiss: () -&gt; Unit, onImport: (List&lt;ImportRow&gt;, (Boolean) -&gt; Unit) -&gt; Unit )</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ShoppingScreen(model: ShoppingModel, incoming: String? = null, clearIncoming: () -&gt; Unit = {})</ID>
-    <ID>CyclomaticComplexMethod:Model.kt$Projection$fun apply(op: JSONObject)</ID>
-    <ID>CyclomaticComplexMethod:Repository.kt$ShoppingRepository$suspend fun patchItem( id: String, name: String? = null, quantity: String? = null, note: String? = null, checked: Boolean? = null, position: Int? = null )</ID>
-    <ID>CyclomaticComplexMethod:Repository.kt$ShoppingRepository$suspend fun sync(): SyncResult</ID>
     <ID>LongMethod:LocalWorkerEditTest.kt$LocalWorkerEditTest$@Test fun editingNotePreservesRemoteQuantity()</ID>
     <ID>LongMethod:LocalWorkerSyncTest.kt$LocalWorkerSyncTest$@Test fun creatorShopperConvergeAcrossOfflineReopenAndLostResponse()</ID>
-    <ID>LongMethod:MainActivity.kt$@Composable private fun GroceryRow( row: ItemRow, canUp: Boolean, canDown: Boolean, onToggle: (Boolean) -&gt; Unit, onEdit: () -&gt; Unit, onMove: (Int) -&gt; Unit, onDelete: () -&gt; Unit )</ID>
-    <ID>LongMethod:MainActivity.kt$@Composable private fun PairDialog(onDismiss: () -&gt; Unit, onPair: (String, String, String?, (Boolean) -&gt; Unit) -&gt; Unit)</ID>
-    <ID>LongMethod:MainActivity.kt$@Composable private fun TextImportDialog( listName: String, initial: String, fromShare: Boolean, onDismiss: () -&gt; Unit, onImport: (List&lt;ImportRow&gt;, (Boolean) -&gt; Unit) -&gt; Unit )</ID>
-    <ID>LongMethod:MainActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ShoppingScreen(model: ShoppingModel, incoming: String? = null, clearIncoming: () -&gt; Unit = {})</ID>
-    <ID>LongMethod:Repository.kt$ShoppingRepository$suspend fun sync(): SyncResult</ID>
-    <ID>MagicNumber:MainActivity.kt$.02f</ID>
-    <ID>MagicNumber:MainActivity.kt$.03f</ID>
-    <ID>MagicNumber:MainActivity.kt$.045f</ID>
-    <ID>MagicNumber:MainActivity.kt$.06f</ID>
-    <ID>MagicNumber:MainActivity.kt$.08f</ID>
-    <ID>MagicNumber:MainActivity.kt$.10f</ID>
-    <ID>MagicNumber:MainActivity.kt$.16f</ID>
-    <ID>MagicNumber:MainActivity.kt$.26f</ID>
-    <ID>MagicNumber:MainActivity.kt$.28f</ID>
-    <ID>MagicNumber:MainActivity.kt$.33f</ID>
-    <ID>MagicNumber:MainActivity.kt$.40f</ID>
-    <ID>MagicNumber:MainActivity.kt$.41f</ID>
-    <ID>MagicNumber:MainActivity.kt$.50f</ID>
-    <ID>MagicNumber:MainActivity.kt$.55f</ID>
-    <ID>MagicNumber:MainActivity.kt$.62f</ID>
-    <ID>MagicNumber:MainActivity.kt$.68f</ID>
-    <ID>MagicNumber:MainActivity.kt$.70f</ID>
-    <ID>MagicNumber:MainActivity.kt$.72f</ID>
-    <ID>MagicNumber:MainActivity.kt$.74f</ID>
-    <ID>MagicNumber:MainActivity.kt$.80f</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFF101913</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFF12391F</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFF166534</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFF17221A</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFF18251A</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFF245033</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFF28362C</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFF425348</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFF63776A</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFF9BAFA0</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFFA7D9AF</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFFCDEED2</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFFD0DDD2</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFFD6F7DB</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFFE7EFE7</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFFE9F0E9</ID>
-    <ID>MagicNumber:MainActivity.kt$0xFFF6F9F5</ID>
-    <ID>MagicNumber:MainActivity.kt$1.3f</ID>
-    <ID>MagicNumber:MainActivity.kt$120</ID>
-    <ID>MagicNumber:MainActivity.kt$20_001</ID>
-    <ID>MagicNumber:MainActivity.kt$240</ID>
-    <ID>MagicNumber:MainActivity.kt$3</ID>
-    <ID>MagicNumber:MainActivity.kt$40</ID>
-    <ID>MagicNumber:MainActivity.kt$500</ID>
-    <ID>MagicNumber:MainActivity.kt$80</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$20_001</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$30_000</ID>
-    <ID>MagicNumber:MainActivity.kt$MainActivity$8_000</ID>
-    <ID>MagicNumber:MainActivity.kt$ShoppingModel$401</ID>
-    <ID>MagicNumber:MainActivity.kt$ShoppingModel$403</ID>
-    <ID>MagicNumber:MainActivity.kt$ShoppingModel$503</ID>
-    <ID>MagicNumber:Model.kt$1000</ID>
-    <ID>MagicNumber:Model.kt$11</ID>
-    <ID>MagicNumber:Model.kt$12</ID>
-    <ID>MagicNumber:Model.kt$120</ID>
-    <ID>MagicNumber:Model.kt$127</ID>
-    <ID>MagicNumber:Model.kt$14</ID>
-    <ID>MagicNumber:Model.kt$1_000_000_000</ID>
-    <ID>MagicNumber:Model.kt$31</ID>
-    <ID>MagicNumber:Model.kt$8</ID>
-    <ID>MagicNumber:Model.kt$80</ID>
-    <ID>MagicNumber:Repository.kt$HttpTransport$1024</ID>
-    <ID>MagicNumber:Repository.kt$HttpTransport$12000</ID>
-    <ID>MagicNumber:Repository.kt$HttpTransport$128</ID>
-    <ID>MagicNumber:Repository.kt$HttpTransport$200</ID>
-    <ID>MagicNumber:Repository.kt$HttpTransport$204</ID>
-    <ID>MagicNumber:Repository.kt$HttpTransport$299</ID>
-    <ID>MagicNumber:Repository.kt$HttpTransport$8000</ID>
-    <ID>MagicNumber:Repository.kt$HttpTransport$8192</ID>
-    <ID>MagicNumber:Repository.kt$KeyVault$12</ID>
-    <ID>MagicNumber:Repository.kt$KeyVault$128</ID>
-    <ID>MagicNumber:Repository.kt$ShoppingRepository$100</ID>
-    <ID>MagicNumber:Repository.kt$ShoppingRepository$1000</ID>
-    <ID>MagicNumber:Repository.kt$ShoppingRepository$1024</ID>
-    <ID>MagicNumber:Repository.kt$ShoppingRepository$1_000_000_000</ID>
-    <ID>MagicNumber:Repository.kt$ShoppingRepository$240</ID>
-    <ID>MagicNumber:Repository.kt$ShoppingRepository$30</ID>
-    <ID>MagicNumber:Repository.kt$ShoppingRepository$40</ID>
-    <ID>MagicNumber:Repository.kt$ShoppingRepository$500</ID>
-    <ID>MagicNumber:Repository.kt$ShoppingRepository$64</ID>
-    <ID>MagicNumber:TextImport.kt$100</ID>
-    <ID>MagicNumber:TextImport.kt$20_000</ID>
+    <ID>MagicNumber:HttpTransport.kt$HttpTransport$200</ID>
+    <ID>MagicNumber:HttpTransport.kt$HttpTransport$299</ID>
+    <ID>MagicNumber:QuickAdd.kt$1.3f</ID>
+    <ID>MagicNumber:QuickAdd.kt$3</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.02f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.03f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.045f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.06f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.08f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.10f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.16f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.26f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.28f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.33f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.40f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.41f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.50f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.55f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.62f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.68f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.70f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.72f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.74f</ID>
+    <ID>MagicNumber:ShoppingControls.kt$.80f</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFF101913</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFF12391F</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFF166534</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFF17221A</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFF18251A</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFF245033</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFF28362C</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFF425348</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFF63776A</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFF9BAFA0</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFFA7D9AF</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFFCDEED2</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFFD0DDD2</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFFD6F7DB</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFFE7EFE7</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFFE9F0E9</ID>
+    <ID>MagicNumber:ShoppingTheme.kt$0xFFF6F9F5</ID>
     <ID>MagicNumber:TextImport.kt$240</ID>
-    <ID>MagicNumber:TextImport.kt$40</ID>
-    <ID>MatchingDeclarationName:TextImport.kt$ImportRow</ID>
-    <ID>ReturnCount:MainActivity.kt$ShoppingModel$suspend fun refresh()</ID>
-    <ID>ReturnCount:Model.kt$internal fun validText(s: String, max: Int): Boolean</ID>
+    <ID>MagicNumber:Validation.kt$11</ID>
+    <ID>MagicNumber:Validation.kt$12</ID>
+    <ID>MagicNumber:Validation.kt$127</ID>
+    <ID>MagicNumber:Validation.kt$14</ID>
+    <ID>MagicNumber:Validation.kt$31</ID>
+    <ID>MagicNumber:Validation.kt$8</ID>
+    <ID>ReturnCount:ShoppingModel.kt$ShoppingModel$suspend fun refresh()</ID>
     <ID>ReturnCount:TextImport.kt$internal fun parseImportRows(raw: String, skipHeading: Boolean = false, formatted: Boolean = false): List&lt;ImportRow&gt;</ID>
-    <ID>TooGenericExceptionCaught:MainActivity.kt$ShoppingModel$e: Throwable</ID>
-    <ID>TooManyFunctions:MainActivity.kt$ShoppingModel : AndroidViewModel</ID>
-    <ID>TooManyFunctions:MainActivity.kt$com.example.sharedshopping.MainActivity.kt</ID>
-    <ID>TooManyFunctions:Model.kt$ShoppingDao</ID>
+    <ID>ReturnCount:Validation.kt$internal fun validText(s: String, max: Int): Boolean</ID>
+    <ID>TooGenericExceptionCaught:ShoppingModel.kt$ShoppingModel$e: Throwable</ID>
     <ID>TooManyFunctions:Repository.kt$ShoppingRepository</ID>
-    <ID>TooManyFunctions:TextImport.kt$com.example.sharedshopping.TextImport.kt</ID>
+    <ID>TooManyFunctions:ShoppingDatabase.kt$ShoppingDao</ID>
+    <ID>TooManyFunctions:ShoppingModel.kt$ShoppingModel : AndroidViewModel</ID>
   </CurrentIssues>
 </SmellBaseline>
