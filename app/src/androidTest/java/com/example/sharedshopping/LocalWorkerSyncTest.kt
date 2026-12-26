@@ -3,13 +3,17 @@ package com.example.sharedshopping
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.IOException
 
 /**
  * Two independent persisted client stores on an Android emulator, using the
@@ -19,8 +23,10 @@ import java.io.IOException
 @RunWith(AndroidJUnit4::class)
 class LocalWorkerSyncTest {
     @Test fun creatorShopperConvergeAcrossOfflineReopenAndLostResponse() {
-        assumeTrue("Requires the explicit local Worker test flag",
-            InstrumentationRegistry.getArguments().getString("localSync") == "true")
+        assumeTrue(
+            "Requires the explicit local Worker test flag",
+            InstrumentationRegistry.getArguments().getString("localSync") == "true"
+        )
         runBlocking {
             val ctx = InstrumentationRegistry.getInstrumentation().targetContext
             val endpoint = "http://10.0.2.2:8787"
@@ -49,11 +55,13 @@ class LocalWorkerSyncTest {
                 assertNotEquals(aSession.deviceId, bSession.deviceId)
                 assertEquals("owner", aSession.role)
                 assertEquals("member", bSession.role)
-                a.sync(); b.sync()
+                a.sync()
+                b.sync()
                 assertTrue("Pairing must not upload existing lists", bDb.dao().allLists().isEmpty())
 
                 a.shareList(shared)
-                a.sync(); b.sync()
+                a.sync()
+                b.sync()
                 assertEquals(listOf(aDb.dao().list(shared)), bDb.dao().allLists())
                 assertEquals(listOf(aDb.dao().item(milk)), bDb.dao().listItems(shared))
                 assertNull(bDb.dao().list(privateList))
@@ -92,7 +100,9 @@ class LocalWorkerSyncTest {
                 assertTrue(aDb.dao().item(milk)?.checked == true)
                 assertEquals("Хліб", aDb.dao().item(bread)?.name)
 
-                b.sync(); a.sync(); b.sync()
+                b.sync()
+                a.sync()
+                b.sync()
                 assertEquals(aDb.dao().listItems(shared), bDb.dao().listItems(shared))
                 assertEquals(2, bDb.dao().listItems(shared).size)
                 assertEquals(1, bDb.dao().listItems(shared).count { it.name == "Хліб" })
@@ -107,7 +117,11 @@ class LocalWorkerSyncTest {
             } finally {
                 // Only synthetic local household data. Runner state is disposable.
                 runCatching { a.disconnect(remote = true) }
-                try { bDb.close() } finally { aDb.close() }
+                try {
+                    bDb.close()
+                } finally {
+                    aDb.close()
+                }
                 ctx.deleteDatabase(bName)
                 ctx.deleteDatabase(aName)
             }
@@ -120,7 +134,13 @@ private class FaultTransport : SyncTransport {
     private val delegate = HttpTransport()
     var offline = false
     var dropNextSyncResponse = false
-    override suspend fun call(endpoint: String, path: String, method: String, token: String?, body: JSONObject?): JSONObject {
+    override suspend fun call(
+        endpoint: String,
+        path: String,
+        method: String,
+        token: String?,
+        body: JSONObject?
+    ): JSONObject {
         if (offline) throw IOException("offline")
         val result = delegate.call(endpoint, path, method, token, body)
         if (dropNextSyncResponse && path == "/v1/sync" && method == "POST") {

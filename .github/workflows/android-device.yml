@@ -26,7 +26,7 @@ jobs:
         run: |
           "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'platform-tools' 'system-images;android-34;default;x86_64'
       - name: Unit tests and lint
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug
+        run: ./gradlew --no-daemon spotlessCheck detekt :app:testDebugUnitTest :app:lintDebug
       - uses: actions/setup-node@v6
         if: inputs.live_sync
         with:

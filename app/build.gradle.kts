@@ -16,7 +16,8 @@ android {
         versionCode = 3
         versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        testInstrumentationRunnerArguments["localSync"] = providers.gradleProperty("localSyncTest").orElse("false").get()
+        testInstrumentationRunnerArguments["localSync"] =
+            providers.gradleProperty("localSyncTest").orElse("false").get()
         manifestPlaceholders["launcherLabel"] = "@string/app_name"
     }
     testOptions {
@@ -32,11 +33,14 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix = if(sideBySidePreview) ".preview" else ".dev"
-            if(sideBySidePreview) manifestPlaceholders["launcherLabel"] = "@string/app_name_preview"
+            applicationIdSuffix = if (sideBySidePreview) ".preview" else ".dev"
+            if (sideBySidePreview) manifestPlaceholders["launcherLabel"] = "@string/app_name_preview"
         }
     }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
