@@ -94,6 +94,36 @@ class LocalWorkerEditTest {
                 assertEquals(listOf(expected), bDb.dao().listItems(shared))
                 assertTrue(aDb.dao().allOutbox().isEmpty())
                 assertTrue(bDb.dao().allOutbox().isEmpty())
+
+                // Saving an untouched draft must not undo any remote edits.
+                val untouched = requireNotNull(aDb.dao().item(milk))
+                b.patchItem(milk, quantity = "3 л")
+                b.sync(); a.sync()
+                shoppingModel.edit(untouched, untouched.name, untouched.quantity, untouched.note).join()
+                assertTrue(aDb.dao().allOutbox().isEmpty())
+                assertEquals("3 л", aDb.dao().item(milk)?.quantity)
+
+                // Empty strings are explicit clears, not omitted values.
+                val clearNote = requireNotNull(aDb.dao().item(milk))
+                shoppingModel.edit(clearNote, clearNote.name, clearNote.quantity, "").join()
+                val clear = JSONObject(aDb.dao().allOutbox().single().json).getJSONObject("patch")
+                assertEquals(setOf("note"), clear.keys().asSequence().toSet())
+                assertEquals("", clear.getString("note"))
+                a.sync(); b.sync()
+                assertEquals("3 л", bDb.dao().item(milk)?.quantity)
+                assertEquals("", bDb.dao().item(milk)?.note)
+                assertTrue(bDb.dao().item(milk)?.checked == true)
+
+                // A remote deletion remains terminal even if an editor has a draft.
+                val deleted = requireNotNull(aDb.dao().item(milk))
+                b.deleteItem(milk)
+                b.sync(); a.sync()
+                assertNull(aDb.dao().item(milk))
+                shoppingModel.edit(deleted, deleted.name, deleted.quantity, "Late note").join()
+                assertNull(aDb.dao().item(milk))
+                assertTrue(aDb.dao().allOutbox().isEmpty())
+                a.sync(); b.sync()
+                assertNull(bDb.dao().item(milk))
             }
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync { model?.viewModelScope?.cancel() }
