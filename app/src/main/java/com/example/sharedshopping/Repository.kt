@@ -128,6 +128,15 @@ internal class ShoppingRepository(
         }
         dao.pruneSuggestions()
     }
+    // The editor can outlive a remote change to the same item. Only submit
+    // fields changed relative to its opening snapshot; the transaction below
+    // merges those fields into the latest row. An empty string clears a field.
+    suspend fun editItem(original:ItemRow,name:String,quantity:String,note:String)=patchItem(
+        original.id,
+        name=name.takeIf { it.trim()!=original.name.trim() },
+        quantity=quantity.takeIf { it.trim()!=original.quantity.trim() },
+        note=note.takeIf { it.trim()!=original.note.trim() }
+    )
     suspend fun patchItem(id:String,name:String?=null,quantity:String?=null,note:String?=null,checked:Boolean?=null,position:Int?=null)=db.withTransaction {
         val old=dao.item(id)?:return@withTransaction
         val list=dao.list(old.listId)?:return@withTransaction

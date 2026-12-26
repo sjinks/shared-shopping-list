@@ -105,7 +105,7 @@ internal class ShoppingModel(app:Application,private val repo:ShoppingRepository
         catch(_:Throwable){done(false)}
     }
     fun check(id:String,checked:Boolean)=operate { repo.patchItem(id,checked=checked) }
-    fun edit(id:String,name:String,quantity:String,note:String)=operate { repo.patchItem(id,name,quantity,note) }
+    fun edit(original:ItemRow,name:String,quantity:String,note:String)=operate { repo.editItem(original,name,quantity,note) }
     fun move(id:String,direction:Int)=operate { repo.move(id,direction) }
     fun remove(id:String,onDeleted:(ItemRow)->Unit)=operate { repo.deleteItem(id)?.let(onDeleted) }
     fun undo(row:ItemRow)=operate { repo.restoreItem(row) }
@@ -302,7 +302,7 @@ internal class ShoppingModel(app:Application,private val repo:ShoppingRepository
             listDialog=null
         }
     }
-    editItem?.let { item -> ItemEditDialog(item,onDismiss={editItem=null}){name,qty,note->model.edit(item.id,name,qty,note);editItem=null} }
+    editItem?.let { item -> ItemEditDialog(item,onDismiss={editItem=null}){name,qty,note->model.edit(item,name,qty,note);editItem=null} }
     if(pairDialog) PairDialog(onDismiss={pairDialog=false}){endpoint,name,invite,complete-> model.pair(endpoint,name,invite){ok->complete(ok);if(ok)pairDialog=false}}
     if(shareConfirm && selected!=null) ConfirmDialog(stringResource(R.string.share_live),stringResource(R.string.share_confirm,selected.name),stringResource(R.string.share_live),{shareConfirm=false}){
         model.share(selected.id);shareConfirm=false
