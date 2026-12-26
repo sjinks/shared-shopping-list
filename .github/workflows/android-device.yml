@@ -74,15 +74,20 @@ jobs:
           from pathlib import Path
           import os
           import xml.etree.ElementTree as ET
-          live_sync_results = []
+          live_sync_results = {}
+          expected = {
+              ('com.example.sharedshopping.LocalWorkerSyncTest', 'creatorShopperConvergeAcrossOfflineReopenAndLostResponse'),
+              ('com.example.sharedshopping.LocalWorkerEditTest', 'editingNotePreservesRemoteQuantity'),
+          }
           for path in Path("app/build/outputs/androidTest-results").rglob("*.xml"):
               root = ET.parse(path).getroot()
               if root.tag == "testsuite":
                   print(f"{root.get('name')}: tests={root.get('tests')}, failures={root.get('failures')}, errors={root.get('errors')}, skipped={root.get('skipped')}")
                   for case in root.findall("testcase"):
-                      if case.get("classname") == "com.example.sharedshopping.LocalWorkerSyncTest":
+                      key = (case.get("classname"), case.get("name"))
+                      if key in expected:
                           passed = all(case.find(tag) is None for tag in ("failure", "error", "skipped"))
-                          live_sync_results.append(passed)
+                          live_sync_results[key] = passed and live_sync_results.get(key, True)
                           print(f"{case.get('classname')}.{case.get('name')}: {'passed' if passed else 'not passed'}")
                       for failure in case.findall("failure") + case.findall("error"):
                           print(f"{case.get('classname')}.{case.get('name')}:")
@@ -94,6 +99,6 @@ jobs:
                               print(message)
                           if details and details != message:
                               print(details)
-          if os.environ.get("LOCAL_SYNC") == "true" and (not live_sync_results or not all(live_sync_results)):
-              raise SystemExit("Opted-in LocalWorkerSyncTest did not run successfully")
+          if os.environ.get("LOCAL_SYNC") == "true" and (set(live_sync_results) != expected or not all(live_sync_results.values())):
+              raise SystemExit("Opted-in local Worker tests did not both run successfully")
           PYTHON

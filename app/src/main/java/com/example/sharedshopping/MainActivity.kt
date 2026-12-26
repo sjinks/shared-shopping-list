@@ -81,8 +81,8 @@ internal fun shoppingColors(dark:Boolean):ColorScheme = if(dark) darkColorScheme
 )
 
 internal enum class SyncState { LOCAL, WAITING, SYNCING, DONE, OFFLINE, AUTH, FAILED, CONFLICT }
-internal class ShoppingModel(app:Application):AndroidViewModel(app) {
-    private val repo=ShoppingRepository.open(app)
+internal class ShoppingModel(app:Application,private val repo:ShoppingRepository):AndroidViewModel(app) {
+    constructor(app:Application):this(app,ShoppingRepository.open(app))
     val lists=repo.lists.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
     val items=repo.items.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
     val suggestions=repo.suggestions.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
@@ -487,8 +487,8 @@ private enum class ControlGlyph { CHEVRON, OVERFLOW }
     var name by rememberSaveable{mutableStateOf(row.name)};var qty by rememberSaveable{mutableStateOf(row.quantity)};var note by rememberSaveable{mutableStateOf(row.note)}
     AlertDialog(onDismissRequest=onDismiss,title={Text(stringResource(R.string.edit_item))},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedTextField(name,{if(it.length<=120)name=it},label={Text(stringResource(R.string.item_name))},singleLine=true)
-        OutlinedTextField(qty,{if(it.length<=40)qty=it},label={Text(stringResource(R.string.quantity))},singleLine=true)
-        OutlinedTextField(note,{if(it.length<=240)note=it},label={Text(stringResource(R.string.note))})
+        OutlinedTextField(qty,{if(it.length<=40)qty=it},label={Text(stringResource(R.string.quantity))},modifier=Modifier.testTag("edit-quantity"),singleLine=true)
+        OutlinedTextField(note,{if(it.length<=240)note=it},label={Text(stringResource(R.string.note))},modifier=Modifier.testTag("edit-note"))
     }},confirmButton={TextButton(enabled=validName(name)&&validText(qty,40)&&validText(note,240),onClick={onSave(name,qty,note)}){Text(stringResource(R.string.save))}},dismissButton={TextButton(onClick=onDismiss){Text(stringResource(R.string.cancel))}})
 }
 @Composable private fun ConfirmDialog(title:String,body:String,action:String,onDismiss:()->Unit,onConfirm:()->Unit) {
