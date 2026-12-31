@@ -28,7 +28,8 @@ internal fun QuickAdd(
     input: String,
     suggestions: List<SuggestionRow>,
     onChange: (String) -> Unit,
-    onAdd: (String) -> Unit
+    onSubmit: () -> Unit,
+    onAddSuggestion: (String) -> Unit
 ) {
     val large = LocalDensity.current.fontScale > 1.3f
     val nativeSuggestions = stringArrayResource(R.array.common_grocery_items)
@@ -45,23 +46,23 @@ internal fun QuickAdd(
                     ) {
                         matches.forEach { name ->
                             ActionSurface(name, description = stringResource(R.string.add_suggestion, name)) {
-                                onAdd(name)
+                                onAddSuggestion(name)
                             }
                         }
                     }
                 }
                 if (large) {
-                    EntryField(input, onChange, { onAdd(input) }, Modifier.fillMaxWidth())
+                    EntryField(input, onChange, onSubmit, Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    AddControl(Modifier.fillMaxWidth().testTag("add-item"), validName(input)) { onAdd(input) }
+                    AddControl(Modifier.fillMaxWidth().testTag("add-item"), validName(input), onSubmit)
                 } else {
                     // Align to the visual border below the floating label.
                     Row(
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        EntryField(input, onChange, { onAdd(input) }, Modifier.weight(1f))
-                        AddControl(Modifier.testTag("add-item"), validName(input)) { onAdd(input) }
+                        EntryField(input, onChange, onSubmit, Modifier.weight(1f))
+                        AddControl(Modifier.testTag("add-item"), validName(input), onSubmit)
                     }
                 }
             }

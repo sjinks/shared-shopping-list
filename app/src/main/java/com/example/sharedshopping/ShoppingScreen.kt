@@ -93,7 +93,13 @@ internal fun ShoppingScreen(model: ShoppingModel, incoming: String? = null, clea
             )
             SnackbarHost(snackbar, Modifier.padding(horizontal = 8.dp))
             if (selected != null) {
-                QuickAdd(input, suggestions, onChange = { input = it }, onAdd = ::add)
+                QuickAdd(
+                    input,
+                    suggestions,
+                    onChange = { input = it },
+                    onSubmit = { add(input) },
+                    onAddSuggestion = ::add
+                )
             }
         }
     }

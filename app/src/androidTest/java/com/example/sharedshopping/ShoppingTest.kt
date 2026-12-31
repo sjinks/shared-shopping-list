@@ -2,12 +2,15 @@ package com.example.sharedshopping
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,6 +68,32 @@ class ShoppingTest {
         assertTrue(overflowBounds.right - overflowBounds.left >= 48.dp)
         selector.performClick()
         compose.onNodeWithText("New list").assertIsDisplayed()
+    }
+
+    @Test fun quickAddDoneUsesLatestInputBeforeRecomposition() {
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("quick-add").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("list-actions").performClick()
+        compose.onNodeWithText("New list").performClick()
+        val list = "IME " + System.nanoTime()
+        compose.onNodeWithTag("list-name").performTextInput(list)
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText(list).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("quick-add").performTextInput("Mil")
+
+        // Invoke the field's real semantics actions consecutively in one UI task,
+        // with no intervening recomposition to refresh the old Done callback.
+        val config = compose.onNodeWithTag("quick-add").fetchSemanticsNode().config
+        val update = checkNotNull(config[SemanticsActions.SetText].action)
+        val done = checkNotNull(config[SemanticsActions.OnImeAction].action)
+        compose.runOnUiThread {
+            assertTrue(update(AnnotatedString("Milk")))
+            assertTrue(done())
+        }
+
+        val milk = hasText("Milk") and isOff()
+        compose.waitUntil(5000) { compose.onAllNodes(milk).fetchSemanticsNodes().size == 1 }
+        compose.onAllNodes(milk).assertCountEquals(1)
+        compose.onAllNodes(hasText("Mil") and isOff()).assertCountEquals(0)
     }
 
     @Test fun pasteTextPreviewRequiresConfirmationAndImportsFields() {
