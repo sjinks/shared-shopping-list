@@ -5,22 +5,20 @@ Use synthetic grocery lists only; do not enter medical, financial or other sensi
 
 ## Deployment prerequisites (owner-approved, Cloudflare Workers Free only)
 
-Create a dedicated D1 database named `shared-shopping-list-pilot` and use its database ID.
-The Worker name is also `shared-shopping-list-pilot`. Do not reuse a database, Workers route,
+The initial dispatch creates a dedicated D1 database named `shared-shopping-list-pilot` only if the name is unused. The Worker name is also `shared-shopping-list-pilot`. A name collision stops deployment; it never adopts an unrelated resource. Do not reuse a database, Workers route,
 site, or account credentials from another project. Verify the account is on Workers Free; never
 upgrade or enable paid add-ons for this test. Use a scoped Cloudflare token permitting only the
 required pilot Workers/D1 operations. Do not paste the token in chat or commit it.
 
 Configure repository Actions variables/secrets:
-- Variable `SHOPPING_PILOT_DATABASE_ID`: dedicated database UUID.
+- Optional variable `SHOPPING_PILOT_DATABASE_ID`: dedicated database UUID. Leave empty for initial creation, then copy the issued ID from the deployment summary before subsequent deployments.
 - Secrets `SHOPPING_PILOT_CLOUDFLARE_ACCOUNT_ID` and `SHOPPING_PILOT_CLOUDFLARE_API_TOKEN`.
 - Secrets `SHOPPING_PILOT_ENROLLMENT_CODE` and `SHOPPING_PILOT_RATE_LIMIT_SECRET`: independent
   random 32-byte values encoded as 64 lowercase hex characters (e.g. two separate
   `openssl rand -hex 32` invocations). Keep the enrollment code with the owner; don't share
   the rate-limit secret. Do not place either in an APK, artifact or public commit.
 
-The manual **Deploy private family pilot** workflow only runs on master and validates the D1
-database name before applying migrations/deploying. The local config remains local-only.
+The manual **Deploy private family pilot** workflow only runs on master and requires an affirmative Free-plan verification input; it validates the D1 name and an existing Worker binding before applying migrations/deploying. The local config remains local-only.
 Cloudflare platform observability is disabled; only the dedicated Worker serves the API.
 Check the assigned HTTPS workers.dev address and `/v1/health` before building the APK.
 Do not change routing, custom domains or production resources. Stop on any request to pay.

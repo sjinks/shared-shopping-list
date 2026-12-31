@@ -1,6 +1,12 @@
 name: Deploy private family pilot
 on:
   workflow_dispatch:
+    inputs:
+      confirmed_free:
+        description: Confirm the designated Cloudflare account uses Workers Free
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -9,7 +15,7 @@ concurrency:
 jobs:
   pilot:
     # Only reviewed default-branch code may run with the Cloudflare token.
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && inputs.confirmed_free
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -40,14 +46,43 @@ jobs:
           [[ "$PILOT_ENROLLMENT_CODE" =~ ^[a-f0-9]{64}$ ]]
           [[ "$RATE_LIMIT_SECRET" =~ ^[a-f0-9]{64}$ ]]
           [[ "$PILOT_ENROLLMENT_CODE" != "$RATE_LIMIT_SECRET" ]]
+          base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          api() {
+            curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$@"
+          }
+          worker_settings="$(mktemp "$RUNNER_TEMP/pilot-worker.XXXXXX.json")"
+          trap 'rm -f "$worker_settings" wrangler.pilot.generated.json' EXIT
+          status="$(curl --silent --show-error -o "$worker_settings" -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$base/workers/scripts/shared-shopping-list-pilot/settings")"
+          case "$status" in
+            404) ;;
+            200)
+              # An existing Worker must already be bound to the explicitly selected pilot DB.
+              [[ -n "$PILOT_DATABASE_ID" ]]
+              jq -e --arg id "$PILOT_DATABASE_ID" '.success and
+                (.result.bindings | any(.name == "DB" and .type == "d1" and (.database_id // .id) == $id)) and
+                (.result.bindings | any(.name == "PILOT_MODE" and .type == "plain_text" and .text == "true"))' \
+                "$worker_settings" >/dev/null
+              ;;
+            *) echo "Cannot verify pilot Worker identity (HTTP $status)" >&2; exit 1 ;;
+          esac
+          if [[ -z "$PILOT_DATABASE_ID" ]]; then
+            # First deployment may create a new database. A name collision is not permission to reuse.
+            databases="$(api "$base/d1/database?name=shared-shopping-list-pilot")"
+            jq -e '.success and (.result | type == "array") and
+              (.result | all(.name != "shared-shopping-list-pilot"))' <<< "$databases" >/dev/null
+            PILOT_DATABASE_ID="$(api -X POST -H 'Content-Type: application/json' \
+              -d '{"name":"shared-shopping-list-pilot"}' "$base/d1/database" |
+              jq -er 'select(.success and .result.name == "shared-shopping-list-pilot") | .result.uuid')"
+            echo "Created dedicated pilot D1 database: $PILOT_DATABASE_ID"
+            echo "Set SHOPPING_PILOT_DATABASE_ID=$PILOT_DATABASE_ID before future deployments." >> "$GITHUB_STEP_SUMMARY"
+          fi
           node scripts/pilot-config.mjs "$PILOT_DATABASE_ID"
           # Verify the binding resolves to the designated database, never an existing app DB.
-          actual="$(curl --fail --silent --show-error \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$PILOT_DATABASE_ID" | jq -er '.result.name')"
+          actual="$(api "$base/d1/database/$PILOT_DATABASE_ID" | jq -er 'select(.success) | .result.name')"
           [[ "$actual" == shared-shopping-list-pilot ]]
           secrets_file="$(mktemp "$RUNNER_TEMP/pilot-secrets.XXXXXX.json")"
-          trap 'rm -f "$secrets_file" wrangler.pilot.generated.json' EXIT
+          trap 'rm -f "$secrets_file" "$worker_settings" wrangler.pilot.generated.json' EXIT
           chmod 600 "$secrets_file"
           node -e 'process.stdout.write(JSON.stringify({PILOT_ENROLLMENT_CODE:process.env.PILOT_ENROLLMENT_CODE,RATE_LIMIT_SECRET:process.env.RATE_LIMIT_SECRET}))' > "$secrets_file"
           npm exec -- wrangler d1 migrations apply DB --remote --config wrangler.pilot.generated.json
