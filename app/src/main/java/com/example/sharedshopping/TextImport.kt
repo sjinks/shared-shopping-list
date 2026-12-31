@@ -1,5 +1,7 @@
 package com.example.sharedshopping
 
+private const val MAX_IMPORT_HEADING_LENGTH = 240
+
 private val secretShape = Regex("(?i)(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 internal fun validImportedRow(row: ImportRow): Boolean =
     validName(row.name) && validText(row.quantity, MAX_QUANTITY_LENGTH) && validText(row.note, MAX_NOTE_LENGTH) &&
@@ -24,7 +26,7 @@ internal fun possibleImportTitle(raw: String): String? {
     return lines.firstOrNull()?.takeIf {
         (lines.size > 1 || it.startsWith("# ")) && !marked(it) &&
             !secretShape.containsMatchIn(it)
-    }?.removePrefix("# ")?.take(240)
+    }?.removePrefix("# ")?.take(MAX_IMPORT_HEADING_LENGTH)
 }
 
 private fun decodeField(text: String): String = buildString {

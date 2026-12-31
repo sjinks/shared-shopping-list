@@ -18,7 +18,7 @@ Run before opening or updating a PR:
 
 ```sh
 ./gradlew spotlessApply
-./gradlew spotlessCheck detekt :app:lintDebug
+./gradlew spotlessCheck detekt :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
 Spotless pins ktlint 1.8.0; the repository uses Android Kotlin style,
@@ -28,6 +28,8 @@ hand-written production and test Kotlin, isolated from the app's Kotlin
 compiler. The checked-in baseline records existing findings, not allowed
 new debt; remove entries when the underlying issue is fixed. CI fails on
 any new finding. Do not regenerate the baseline to hide new violations.
+The automatic quality workflow also builds the instrumentation test APK to catch
+Android test compilation errors before the manually dispatched device suite.
 Android Lint still checks Android-specific correctness and accessibility.
 
 ## Pair two test emulators

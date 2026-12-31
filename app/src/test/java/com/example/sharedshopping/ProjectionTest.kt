@@ -57,6 +57,14 @@ class ProjectionTest {
         )
     }
 
+    @Test fun importedNotesAndHeadingPreviewPreserveTheirLimits() {
+        val heading = "З".repeat(241)
+        val note = "н".repeat(240)
+        assertEquals(heading.take(240), possibleImportTitle("# $heading\n• Milk"))
+        assertTrue(validImportedRow(ImportRow("Milk", note = note)))
+        assertFalse(validImportedRow(ImportRow("Milk", note = note + "н")))
+    }
+
     @Test fun plainOrLegacyTextDoesNotSilentlyLoseFirstItem() {
         val raw = "Milk\n• Bread — 2 (fresh)"
         assertFalse(explicitExportHeader(raw))
