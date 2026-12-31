@@ -1,0 +1,54 @@
+name: Deploy private family pilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shared-shopping-list-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    # Only reviewed default-branch code may run with the Cloudflare token.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Deploy only the dedicated pilot Worker and D1
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.SHOPPING_PILOT_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SHOPPING_PILOT_CLOUDFLARE_API_TOKEN }}
+          PILOT_DATABASE_ID: ${{ vars.SHOPPING_PILOT_DATABASE_ID }}
+          PILOT_ENROLLMENT_CODE: ${{ secrets.SHOPPING_PILOT_ENROLLMENT_CODE }}
+          RATE_LIMIT_SECRET: ${{ secrets.SHOPPING_PILOT_RATE_LIMIT_SECRET }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ ]]
+          : "${CLOUDFLARE_API_TOKEN:?Set the dedicated pilot API token}"
+          [[ "$PILOT_ENROLLMENT_CODE" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$RATE_LIMIT_SECRET" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$PILOT_ENROLLMENT_CODE" != "$RATE_LIMIT_SECRET" ]]
+          node scripts/pilot-config.mjs "$PILOT_DATABASE_ID"
+          # Verify the binding resolves to the designated database, never an existing app DB.
+          actual="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$PILOT_DATABASE_ID" | jq -er '.result.name')"
+          [[ "$actual" == shared-shopping-list-pilot ]]
+          secrets_file="$(mktemp "$RUNNER_TEMP/pilot-secrets.XXXXXX.json")"
+          trap 'rm -f "$secrets_file" wrangler.pilot.generated.json' EXIT
+          chmod 600 "$secrets_file"
+          node -e 'process.stdout.write(JSON.stringify({PILOT_ENROLLMENT_CODE:process.env.PILOT_ENROLLMENT_CODE,RATE_LIMIT_SECRET:process.env.RATE_LIMIT_SECRET}))' > "$secrets_file"
+          npm exec -- wrangler d1 migrations apply DB --remote --config wrangler.pilot.generated.json
+          npm exec -- wrangler deploy --config wrangler.pilot.generated.json --secrets-file "$secrets_file"

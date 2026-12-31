@@ -14,8 +14,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 private const val STATE_SUBSCRIPTION_TIMEOUT_MS = 5000L
+private const val HTTP_TOO_MANY_REQUESTS = 429
 
-internal enum class SyncState { LOCAL, WAITING, SYNCING, DONE, OFFLINE, AUTH, FAILED, CONFLICT }
+private fun pairFailure(error: Throwable): Int = when ((error as? SyncException)?.status) {
+    HttpURLConnection.HTTP_FORBIDDEN -> R.string.pair_access_denied
+    HttpURLConnection.HTTP_NOT_FOUND -> R.string.pair_invite_expired
+    HttpURLConnection.HTTP_CONFLICT -> R.string.pair_household_exists
+    HTTP_TOO_MANY_REQUESTS -> R.string.pair_rate_limited
+    else -> R.string.pair_failed
+}
+
+internal enum class SyncState { LOCAL, WAITING, SYNCING, DONE, OFFLINE, AUTH, FAILED, CONFLICT, RATE_LIMITED }
 internal class ShoppingModel(app: Application, private val repo: ShoppingRepository) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, ShoppingRepository.open(app))
     val lists = repo.lists.stateIn(
@@ -54,9 +63,9 @@ internal class ShoppingModel(app: Application, private val repo: ShoppingReposit
     fun rename(id: String, name: String) = operate { repo.renameList(id, name) }
     fun delete(id: String) = operate { repo.deleteList(id) }
     fun addItem(listId: String, name: String) = operate { repo.addItem(listId, name) }
-    fun importItems(listId: String, lines: List<ImportRow>, done: (Boolean) -> Unit) = operate {
+    fun importItems(destination: ListRow, lines: List<ImportRow>, done: (Boolean) -> Unit) = operate {
         try {
-            repo.importItems(listId, lines)
+            repo.importItems(destination.id, lines, expectedShared = destination.shared)
             done(true)
         } catch (e: CancellationException) {
             throw e
@@ -82,21 +91,23 @@ internal class ShoppingModel(app: Application, private val repo: ShoppingReposit
                     e.status == HttpURLConnection.HTTP_FORBIDDEN
                 ) -> SyncState.AUTH
 
+        e is SyncException && e.status == HTTP_TOO_MANY_REQUESTS -> SyncState.RATE_LIMITED
+
         e is IOException || (e is SyncException && e.status == HttpURLConnection.HTTP_UNAVAILABLE) -> SyncState.OFFLINE
 
         else -> SyncState.FAILED
     }
-    fun pair(endpoint: String, name: String, invite: String?, done: (Boolean) -> Unit) = operate {
+    fun pair(request: PairRequest, done: (Int?) -> Unit) = operate {
         try {
-            repo.pair(endpoint, name, invite)
+            repo.pair(request.endpoint, request.name, request.invite, request.enrollmentCode)
             syncState.value = SyncState.WAITING
-            done(true)
+            done(null)
             refresh()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             syncState.value = status(e)
-            done(false)
+            done(pairFailure(e))
         }
     }
     fun invite(show: (String) -> Unit) = operate { show(repo.invite()) }

@@ -100,4 +100,12 @@
   <string name="import_formatted_checkbox">Розпізнавати кількість і примітки в позначених рядках</string>
   <string name="import_invalid">Немає коректних позицій. До 100 позицій (120 символів у назві), без секретних кодів.</string>
   <string name="import_edit_text">Редагувати текст</string>
+  <string name="app_name_pilot">Список покупок (сімейний тест)</string>
+  <string name="pilot_sync_notice">Приватний сімейний тест. Приєднайтеся за запрошенням або створіть сім’ю за тестовим кодом доступу. Підключення не завантажує списки, доки ви знову не виберете спільний доступ. Використовуйте лише тестові позиції.</string>
+  <string name="pilot_enrollment_code">Тестовий код доступу</string>
+  <string name="pair_access_denied">Неправильний тестовий код доступу.</string>
+  <string name="pair_invite_expired">Запрошення прострочене або вже використане. Попросіть власника сім’ї створити нове.</string>
+  <string name="pair_household_exists">Тестова сім’я вже існує. Приєднайтеся за запрошенням або зверніться по допомогу з відновленням доступу.</string>
+  <string name="pair_rate_limited">Забагато спроб. Повторіть через хвилину.</string>
+  <string name="sync_rate_limited">Зачекайте · не синхронізовано: %1$d</string>
 </resources>

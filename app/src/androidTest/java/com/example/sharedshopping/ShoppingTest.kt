@@ -173,6 +173,60 @@ class ShoppingTest {
         }
     }
 
+    @Test fun pilotPairingTokenSurvivesDatabaseReopenAndIsNotStoredInPlaintext() = runBlocking {
+        val dbName = "test-pairing-" + System.nanoTime() + ".db"
+        val endpoint = "https://pilot.example.test"
+        try {
+            val firstDb = Room.databaseBuilder(ctx, ShoppingDatabase::class.java, dbName).build()
+            val first = try {
+                PilotPairing(firstDb.dao(), KeyVault()).prepare(endpoint, null).also {
+                    assertTrue(it.token.matches(Regex("[0-9a-f]{64}")))
+                    assertNotEquals(it.token, firstDb.dao().meta(it.key)?.value)
+                }
+            } finally {
+                firstDb.close()
+            }
+            val reopened = Room.databaseBuilder(ctx, ShoppingDatabase::class.java, dbName).build()
+            try {
+                val retry = PilotPairing(reopened.dao(), KeyVault()).prepare(endpoint, null)
+                assertEquals(first.token, retry.token)
+                val join = PilotPairing(reopened.dao(), KeyVault()).prepare(endpoint, "a".repeat(first.token.length))
+                assertNotEquals(first.token, join.token)
+                reopened.dao().removeMeta(first.key)
+                assertNull(reopened.dao().meta(first.key))
+                assertNotEquals(first.token, PilotPairing(reopened.dao(), KeyVault()).prepare(endpoint, null).token)
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            ctx.deleteDatabase(dbName)
+        }
+    }
+
+    @Test fun importRejectsChangedSharingStateAndKeepsLocalDestinationPrivate() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(ctx, ShoppingDatabase::class.java).build()
+        try {
+            val repo = ShoppingRepository(db, TestVault, FakeServer())
+            repo.pair("https://example.test", "Owner", null)
+            val local = repo.newList("Groceries")
+            val shared = repo.newList("Groceries")
+            repo.shareList(shared)
+            val before = db.dao().allOutbox()
+            val rows = listOf(ImportRow("Milk"))
+            assertTrue(runCatching { repo.importItems(shared, rows, expectedShared = false) }.isFailure)
+            assertTrue(db.dao().listItems(shared).isEmpty())
+            assertEquals(before, db.dao().allOutbox())
+            repo.importItems(local, rows, expectedShared = false)
+            assertEquals("Milk", db.dao().listItems(local).single().name)
+            assertEquals(before, db.dao().allOutbox())
+            repo.importItems(shared, rows, expectedShared = true)
+            assertEquals("Milk", db.dao().listItems(shared).single().name)
+            assertEquals(before.size + 1, db.dao().allOutbox().size)
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun twoDevicesConvergeAndTransportRetryDoesNotDuplicate() = runBlocking {
         val aDb = Room.inMemoryDatabaseBuilder(ctx, ShoppingDatabase::class.java).build()
         val bDb = Room.inMemoryDatabaseBuilder(ctx, ShoppingDatabase::class.java).build()

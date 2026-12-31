@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -26,12 +27,18 @@ internal fun ListDialogs(
     onSelect: (String?) -> Unit
 ) {
     if ((incoming != null || dialogs.pasteImport) && selected != null) {
+        // Freeze the destination for this preview. A remote update must not retarget an import.
+        val destination = remember(incoming, dialogs.pasteImport) { selected }
+        val label = stringResource(
+            if (destination.shared) R.string.shared_list_option else R.string.local_list_option,
+            destination.name
+        )
         val dismiss = {
             dialogs.pasteImport = false
             clearIncoming()
         }
         TextImportDialog(
-            selected.name,
+            label,
             initial = incoming.orEmpty(),
             fromShare = incoming != null,
             onDismiss = dismiss
@@ -39,7 +46,7 @@ internal fun ListDialogs(
                 rows,
                 finished
             ->
-            model.importItems(selected.id, rows) { success ->
+            model.importItems(destination, rows) { success ->
                 finished(success)
                 if (success) dismiss()
             }
@@ -84,10 +91,10 @@ internal fun HouseholdDialogs(
     session: SessionRow?
 ) {
     if (dialogs.pairDialog) {
-        PairDialog(onDismiss = { dialogs.pairDialog = false }) { endpoint, name, invite, complete ->
-            model.pair(endpoint, name, invite) { ok ->
-                complete(ok)
-                if (ok) dialogs.pairDialog = false
+        PairDialog(onDismiss = { dialogs.pairDialog = false }) { request, complete ->
+            model.pair(request) { failure ->
+                complete(failure)
+                if (failure == null) dialogs.pairDialog = false
             }
         }
     }
