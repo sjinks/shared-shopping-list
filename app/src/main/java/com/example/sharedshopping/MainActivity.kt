@@ -25,7 +25,6 @@ import kotlinx.coroutines.launch
 
 private const val REFRESH_INTERVAL_MS = 8_000L
 private const val REFRESH_RETRY_INTERVAL_MS = 30_000L
-private const val RATE_LIMIT_RETRY_INTERVAL_MS = 60_000L
 
 class MainActivity : ComponentActivity() {
     private var incoming by mutableStateOf<String?>(null)
@@ -70,8 +69,12 @@ class MainActivity : ComponentActivity() {
                         model.refresh()
                         delay(
                             when (model.syncState.value) {
-                                SyncState.RATE_LIMITED -> RATE_LIMIT_RETRY_INTERVAL_MS
+                                SyncState.RATE_LIMITED -> model.rateLimitRemainingMillis().coerceAtLeast(
+                                    REFRESH_INTERVAL_MS
+                                )
+
                                 SyncState.OFFLINE, SyncState.FAILED -> REFRESH_RETRY_INTERVAL_MS
+
                                 else -> REFRESH_INTERVAL_MS
                             }
                         )

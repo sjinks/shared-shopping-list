@@ -1,6 +1,7 @@
 package com.example.sharedshopping
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.compose.foundation.lazy.items
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 
 private const val STATE_SUBSCRIPTION_TIMEOUT_MS = 5000L
 private const val HTTP_TOO_MANY_REQUESTS = 429
+private const val RATE_LIMIT_COOLDOWN_MS = 60_000L
 
 private fun pairFailure(error: Throwable): Int = when ((error as? SyncException)?.status) {
     HttpURLConnection.HTTP_FORBIDDEN -> R.string.pair_access_denied
@@ -25,7 +27,11 @@ private fun pairFailure(error: Throwable): Int = when ((error as? SyncException)
 }
 
 internal enum class SyncState { LOCAL, WAITING, SYNCING, DONE, OFFLINE, AUTH, FAILED, CONFLICT, RATE_LIMITED }
-internal class ShoppingModel(app: Application, private val repo: ShoppingRepository) : AndroidViewModel(app) {
+internal class ShoppingModel(
+    app: Application,
+    private val repo: ShoppingRepository,
+    private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime
+) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, ShoppingRepository.open(app))
     val lists = repo.lists.stateIn(
         viewModelScope,
@@ -47,6 +53,14 @@ internal class ShoppingModel(app: Application, private val repo: ShoppingReposit
     val syncState = MutableStateFlow(SyncState.LOCAL)
     val error = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     private var refreshing = false
+    private var rateLimitUntilMs = 0L
+
+    fun rateLimitRemainingMillis(): Long = (rateLimitUntilMs - elapsedRealtime()).coerceAtLeast(0L)
+
+    private fun noteRateLimit() {
+        rateLimitUntilMs = elapsedRealtime() + RATE_LIMIT_COOLDOWN_MS
+        syncState.value = SyncState.RATE_LIMITED
+    }
     init {
         operate { repo.seed(app.getString(R.string.default_list)) }
     }
@@ -55,6 +69,9 @@ internal class ShoppingModel(app: Application, private val repo: ShoppingReposit
             block()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: SyncException) {
+            if (e.status == HTTP_TOO_MANY_REQUESTS) noteRateLimit()
+            error.emit(R.string.operation_failed)
         } catch (_: Throwable) {
             error.emit(R.string.operation_failed)
         }
@@ -128,6 +145,12 @@ internal class ShoppingModel(app: Application, private val repo: ShoppingReposit
             return
         }
         if (syncState.value == SyncState.AUTH) return
+        // Both the periodic poller and immediate/foreground/manual requests reach this guard.
+        // Keep the monotonic deadline in the ViewModel, not in the lifecycle coroutine.
+        if (rateLimitRemainingMillis() > 0) {
+            syncState.value = SyncState.RATE_LIMITED
+            return
+        }
         refreshing = true
         if (syncState.value != SyncState.DONE || pending.value > 0) syncState.value = SyncState.SYNCING
         try {
@@ -137,6 +160,12 @@ internal class ShoppingModel(app: Application, private val repo: ShoppingReposit
         } catch (e: CancellationException) {
             syncState.value = SyncState.WAITING
             throw e
+        } catch (e: SyncException) {
+            if (e.status == HTTP_TOO_MANY_REQUESTS) {
+                noteRateLimit()
+            } else {
+                syncState.value = status(e)
+            }
         } catch (e: Throwable) {
             syncState.value = status(e)
         } finally {

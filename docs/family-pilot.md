@@ -27,8 +27,13 @@ Use **Android device validation** with the `pilot_endpoint` input set to the act
 (without trailing slash). This assembles a separate `com.example.sharedshopping.pilot` debug APK
 with the specific endpoint fixed in the build and no enrollment code embedded. Install the
 same APK on both phones alongside the earlier app; do not uninstall previous builds.
-The initial debug signer is only suitable for this pilot. A later build may require a separate
-installation if the signing certificate differs; do not uninstall without exporting test data.
+The initial debug signer is only suitable for this pilot. The same package ID cannot
+be installed alongside an existing pilot signed with a different certificate. Keep the installed
+pilot if a rebuilt APK has a different certificate; do **not** uninstall to force an update.
+Exporting a list does not preserve pairing credentials. There is no owner recovery yet.
+Before a later build, compare application ID and signer fingerprint; use a matching dedicated
+pilot signer for in-place upgrades, or plan an explicit new package/household migration.
+The first test uses one identical APK on both devices.
 
 ## Two-phone acceptance (five minutes)
 
