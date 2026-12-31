@@ -1,5 +1,8 @@
 package com.example.sharedshopping
 
+private const val MAX_IMPORT_NOTE_LENGTH = 240
+private const val MAX_IMPORT_HEADING_LENGTH = 240
+
 /** User-reviewed import data. Titles are not silently treated as metadata. */
 internal data class ImportRow(
     val name: String,
@@ -9,7 +12,7 @@ internal data class ImportRow(
 )
 private val secretShape = Regex("(?i)(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 internal fun validImportedRow(row: ImportRow): Boolean =
-    validName(row.name) && validText(row.quantity, 40) && validText(row.note, 240) &&
+    validName(row.name) && validText(row.quantity, 40) && validText(row.note, MAX_IMPORT_NOTE_LENGTH) &&
         listOf(row.name, row.quantity, row.note).none { secretShape.containsMatchIn(it) }
 
 internal fun textImportLines(raw: String): List<String> =
@@ -26,7 +29,7 @@ internal fun possibleImportTitle(raw: String): String? {
     return lines.firstOrNull()?.takeIf {
         (lines.size > 1 || it.startsWith("# ")) && !marked(it) &&
             !secretShape.containsMatchIn(it)
-    }?.removePrefix("# ")?.take(240)
+    }?.removePrefix("# ")?.take(MAX_IMPORT_HEADING_LENGTH)
 }
 
 /** Keep the copy readable while escaping the few delimiters used by this format. */

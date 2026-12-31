@@ -19,5 +19,5 @@ jobs:
       - name: Install SDK
         run: |
           "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
-      - name: Kotlin formatting and static analysis
-        run: ./gradlew --no-daemon spotlessCheck detekt
+      - name: Kotlin formatting, static analysis and test compilation
+        run: ./gradlew --no-daemon spotlessCheck detekt :app:assembleDebugAndroidTest
