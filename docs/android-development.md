@@ -78,3 +78,18 @@ leave them off by default to avoid silently discarding meaningful content.
 Inputs over 20,000 characters, over 100 items, invalid fields or secret-shaped
 64-hex tokens are rejected rather than partially imported. No clipboard data
 is read until the user explicitly pastes it.
+
+### Remaining static-analysis debt
+
+The first refactor removes every production `LongMethod` and
+`CyclomaticComplexMethod` baseline entry. The remaining baseline is limited
+to existing code rather than disabling rule sets. Numeric findings include
+palette colors, glyph coordinates, and a few protocol values; guard clauses
+and exception handling keep the existing validation and cancellation behavior.
+The repository, ViewModel and Room DAO deliberately retain cohesive entry
+points. The two long tests exercise whole multi-client synchronization flows;
+splitting their assertions solely for a metric would obscure the scenario.
+
+Do not add baseline entries when changing unrelated code. The baseline was
+recomputed for the structural move because Detekt signatures include source
+file names; review the exact changes and require the number of findings to fall.

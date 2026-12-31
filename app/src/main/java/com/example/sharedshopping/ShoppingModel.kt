@@ -1,0 +1,135 @@
+package com.example.sharedshopping
+
+import android.app.Application
+import androidx.compose.foundation.lazy.items
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import java.net.HttpURLConnection
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+private const val STATE_SUBSCRIPTION_TIMEOUT_MS = 5000L
+
+internal enum class SyncState { LOCAL, WAITING, SYNCING, DONE, OFFLINE, AUTH, FAILED, CONFLICT }
+internal class ShoppingModel(app: Application, private val repo: ShoppingRepository) : AndroidViewModel(app) {
+    constructor(app: Application) : this(app, ShoppingRepository.open(app))
+    val lists = repo.lists.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(STATE_SUBSCRIPTION_TIMEOUT_MS),
+        emptyList()
+    )
+    val items = repo.items.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(STATE_SUBSCRIPTION_TIMEOUT_MS),
+        emptyList()
+    )
+    val suggestions = repo.suggestions.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(STATE_SUBSCRIPTION_TIMEOUT_MS),
+        emptyList()
+    )
+    val session = repo.session.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val pending = repo.pending.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_SUBSCRIPTION_TIMEOUT_MS), 0)
+    val syncState = MutableStateFlow(SyncState.LOCAL)
+    val error = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+    private var refreshing = false
+    init {
+        operate { repo.seed(app.getString(R.string.default_list)) }
+    }
+    fun operate(block: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            error.emit(R.string.operation_failed)
+        }
+    }
+    fun addList(name: String, selected: (String) -> Unit) = operate { selected(repo.newList(name)) }
+    fun rename(id: String, name: String) = operate { repo.renameList(id, name) }
+    fun delete(id: String) = operate { repo.deleteList(id) }
+    fun addItem(listId: String, name: String) = operate { repo.addItem(listId, name) }
+    fun importItems(listId: String, lines: List<ImportRow>, done: (Boolean) -> Unit) = operate {
+        try {
+            repo.importItems(listId, lines)
+            done(true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            done(false)
+        }
+    }
+    fun check(id: String, checked: Boolean) = operate { repo.patchItem(id, checked = checked) }
+    fun edit(original: ItemRow, name: String, quantity: String, note: String) =
+        operate { repo.editItem(original, name, quantity, note) }
+    fun move(id: String, direction: Int) = operate { repo.move(id, direction) }
+    fun remove(id: String, onDeleted: (ItemRow) -> Unit) = operate { repo.deleteItem(id)?.let(onDeleted) }
+    fun undo(row: ItemRow) = operate { repo.restoreItem(row) }
+    fun share(id: String) = operate {
+        repo.shareList(id)
+        syncState.value = SyncState.WAITING
+        refresh()
+    }
+    private fun status(e: Throwable): SyncState = when {
+        e is SyncException &&
+            (
+                e.status == HttpURLConnection.HTTP_UNAUTHORIZED ||
+                    e.status == HttpURLConnection.HTTP_FORBIDDEN
+                ) -> SyncState.AUTH
+
+        e is IOException || (e is SyncException && e.status == HttpURLConnection.HTTP_UNAVAILABLE) -> SyncState.OFFLINE
+
+        else -> SyncState.FAILED
+    }
+    fun pair(endpoint: String, name: String, invite: String?, done: (Boolean) -> Unit) = operate {
+        try {
+            repo.pair(endpoint, name, invite)
+            syncState.value = SyncState.WAITING
+            done(true)
+            refresh()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            syncState.value = status(e)
+            done(false)
+        }
+    }
+    fun invite(show: (String) -> Unit) = operate { show(repo.invite()) }
+    fun devices(show: (List<DeviceMember>) -> Unit) = operate { show(repo.devices()) }
+    fun revoke(id: String, done: () -> Unit) = operate {
+        repo.revoke(id)
+        done()
+    }
+    fun disconnect(remote: Boolean, done: () -> Unit) = operate {
+        repo.disconnect(remote)
+        syncState.value = SyncState.LOCAL
+        done()
+    }
+    suspend fun refresh() {
+        if (refreshing) return
+        if (session.value == null) {
+            syncState.value = SyncState.LOCAL
+            return
+        }
+        if (syncState.value == SyncState.AUTH) return
+        refreshing = true
+        if (syncState.value != SyncState.DONE || pending.value > 0) syncState.value = SyncState.SYNCING
+        try {
+            val r = repo.sync()
+            syncState.value = if (r.ignored > 0) SyncState.CONFLICT else SyncState.DONE
+            if (r.ignored > 0) error.emit(R.string.conflict_notice)
+        } catch (e: CancellationException) {
+            syncState.value = SyncState.WAITING
+            throw e
+        } catch (e: Throwable) {
+            syncState.value = status(e)
+        } finally {
+            refreshing = false
+        }
+    }
+}

@@ -1,134 +1,22 @@
 package com.example.sharedshopping
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.room.Room
 import androidx.room.withTransaction
-import java.net.HttpURLConnection
-import java.net.URI
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class SyncException(val status: Int) : Exception()
-internal fun validEndpoint(raw: String, debug: Boolean): String? = runCatching {
-    val uri = URI(raw.trim().trimEnd('/'))
-    require(
-        uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null &&
-            uri.path.isNullOrEmpty()
-    )
-    require(
-        uri.scheme == "https" || (
-            debug && uri.scheme == "http" && uri.host in listOf(
-                "localhost",
-                "127.0.0.1",
-                "10.0.2.2"
-            )
-            )
-    )
-    uri.toASCIIString()
-}.getOrNull()
-
-internal interface TokenStore {
-    fun seal(raw: String): String
-    fun open(sealed: String): String
-}
-internal class KeyVault : TokenStore {
-    private fun key(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val alias = "shopping_sync_token_v1"
-        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(
-                KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                    .setBlockModes(
-                        KeyProperties.BLOCK_MODE_GCM
-                    ).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build()
-            )
-        }.generateKey()
-    }
-    override fun seal(raw: String): String {
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.ENCRYPT_MODE, key())
-        return Base64.encodeToString(c.iv + c.doFinal(raw.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
-    }
-    override fun open(sealed: String): String {
-        val b = Base64.decode(sealed, Base64.NO_WRAP)
-        require(b.size > 12)
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, b.copyOfRange(0, 12)))
-        return String(c.doFinal(b.copyOfRange(12, b.size)), Charsets.UTF_8)
-    }
-}
-
-internal interface SyncTransport {
-    suspend fun call(
-        endpoint: String,
-        path: String,
-        method: String,
-        token: String? = null,
-        body: JSONObject? = null
-    ): JSONObject
-}
-internal class HttpTransport : SyncTransport {
-    override suspend fun call(
-        endpoint: String,
-        path: String,
-        method: String,
-        token: String?,
-        body: JSONObject?
-    ): JSONObject = withContext(Dispatchers.IO) {
-        val url = URI(endpoint + path).toURL()
-        val c = url.openConnection() as HttpURLConnection
-        try {
-            c.requestMethod = method
-            c.connectTimeout = 8000
-            c.readTimeout = 12000
-            c.instanceFollowRedirects = false
-            c.setRequestProperty("Accept", "application/json")
-            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
-            if (body != null) {
-                val bytes = body.toString().toByteArray(Charsets.UTF_8)
-                require(bytes.size <= 128 * 1024)
-                c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json")
-                c.setFixedLengthStreamingMode(bytes.size)
-                c.outputStream.use { it.write(bytes) }
-            }
-            val status = c.responseCode
-            if (status !in 200..299) throw SyncException(status)
-            if (status == 204) {
-                JSONObject()
-            } else {
-                c.inputStream.use { input ->
-                    val b = java.io.ByteArrayOutputStream()
-                    val buf = ByteArray(8192)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        require(b.size() + n <= 2 * 1024 * 1024)
-                        b.write(buf, 0, n)
-                    }
-                    JSONObject(b.toString("UTF-8"))
-                }
-            }
-        } finally {
-            c.disconnect()
-        }
-    }
-}
 internal data class DeviceMember(val id: String, val name: String, val role: String)
 internal data class SyncResult(val ignored: Int = 0)
+
+private const val SYNC_BATCH_SIZE = 30
+private const val MAX_SYNC_PAGES = 500
+private const val PROJECTION_CHUNK_SIZE = 64 * 1024
+
+private data class SyncUpdate(val cursor: Long, val acks: Set<String>, val ignored: Int)
 
 internal class ShoppingRepository(
     private val db: ShoppingDatabase,
@@ -171,7 +59,7 @@ internal class ShoppingRepository(
     }
     suspend fun addItem(listId: String, name: String, quantity: String = "", note: String = ""): String =
         db.withTransaction {
-            require(validName(name) && validText(quantity, 40) && validText(note, 240))
+            require(validName(name) && validText(quantity, MAX_QUANTITY_LENGTH) && validText(note, MAX_NOTE_LENGTH))
             val list = requireNotNull(dao.list(listId))
             val row =
                 ItemRow(
@@ -191,7 +79,7 @@ internal class ShoppingRepository(
             row.id
         }
     suspend fun importItems(listId: String, lines: List<ImportRow>) = db.withTransaction {
-        require(lines.size in 1..100 && lines.all(::validImportedRow))
+        require(lines.size in 1..MAX_IMPORT_ITEMS && lines.all(::validImportedRow))
         val list = requireNotNull(dao.list(listId))
         var position = dao.listItems(listId).lastOrNull()?.position
         lines.forEach { item ->
@@ -234,38 +122,42 @@ internal class ShoppingRepository(
     ) = db.withTransaction {
         val old = dao.item(id) ?: return@withTransaction
         val list = dao.list(old.listId) ?: return@withTransaction
-        require(name == null || validName(name))
-        require(quantity == null || validText(quantity, 40))
-        require(note == null || validText(note, 240))
-        require(position == null || position in -1_000_000_000..1_000_000_000)
-        val n = old.copy(
+        validatePatch(name, quantity, note, position)
+        val updated = old.copy(
             name = name?.trim() ?: old.name,
             quantity = quantity?.trim() ?: old.quantity,
             note = note?.trim() ?: old.note,
-            checked =
-                checked ?: old.checked,
+            checked = checked ?: old.checked,
             position = position ?: old.position
         )
-        if (n == old) return@withTransaction
-        dao.putItem(n)
-        if (name !=
-            null
-        ) {
+        if (updated == old) return@withTransaction
+        dao.putItem(updated)
+        if (name != null) {
             dao.putSuggestion(
-                SuggestionRow(n.name.lowercase(java.util.Locale.ROOT), n.name, System.currentTimeMillis())
+                SuggestionRow(updated.name.lowercase(java.util.Locale.ROOT), updated.name, System.currentTimeMillis())
             )
             dao.pruneSuggestions()
         }
         if (list.shared) {
-            val p = JSONObject()
-            if (n.name != old.name) p.put("name", n.name)
-            if (n.quantity != old.quantity) p.put("quantity", n.quantity)
-            if (n.note != old.note) p.put("note", n.note)
-            if (n.checked != old.checked) p.put("checked", n.checked)
-            if (n.position != old.position) p.put("position", n.position)
-            queue(mutation("item.patch", old.listId, id).put("patch", p))
+            queue(mutation("item.patch", old.listId, id).put("patch", changedFields(old, updated)))
         }
     }
+
+    private fun validatePatch(name: String?, quantity: String?, note: String?, position: Int?) {
+        require(name == null || validName(name))
+        require(quantity == null || validText(quantity, MAX_QUANTITY_LENGTH))
+        require(note == null || validText(note, MAX_NOTE_LENGTH))
+        require(position == null || position in -MAX_ITEM_POSITION..MAX_ITEM_POSITION)
+    }
+
+    private fun changedFields(old: ItemRow, updated: ItemRow): JSONObject = JSONObject().apply {
+        if (updated.name != old.name) put("name", updated.name)
+        if (updated.quantity != old.quantity) put("quantity", updated.quantity)
+        if (updated.note != old.note) put("note", updated.note)
+        if (updated.checked != old.checked) put("checked", updated.checked)
+        if (updated.position != old.position) put("position", updated.position)
+    }
+
     suspend fun deleteItem(id: String): ItemRow? = db.withTransaction {
         val row = dao.item(id) ?: return@withTransaction null
         dao.removeItem(id)
@@ -289,7 +181,7 @@ internal class ShoppingRepository(
         java.util.Collections.swap(sorted, idx, to)
         // Normalize only this displayed section, preserving order and field-level semantics.
         sorted.forEachIndexed { i, item ->
-            val pos = (i + 1) * 1000
+            val pos = (i + 1) * ITEM_POSITION_STEP
             if (item.position != pos) {
                 dao.putItem(item.copy(position = pos))
                 if (list.shared) {
@@ -392,100 +284,113 @@ internal class ShoppingRepository(
         }
     }
     suspend fun sync(): SyncResult = network.withLock {
-        val s = dao.session() ?: return@withLock SyncResult()
-        val token = vault.open(s.encryptedToken)
-        // Conservative batch size for 128 KiB request cap, ordered by durable local sequence.
-        val queued = dao.outbox(30)
-        var cursor = s.cursor
+        val session = dao.session() ?: return@withLock SyncResult()
+        val token = vault.open(session.encryptedToken)
+        // Keep a conservative batch size for the request cap, ordered by durable local sequence.
+        val queued = dao.outbox(SYNC_BATCH_SIZE)
         val encoded = dao.projection().joinToString("") { it.data }
         val base = Projection.decode(
             if (encoded.isEmpty()) "{}" else String(java.util.Base64.getDecoder().decode(encoded), Charsets.UTF_8)
         )
+        val update = fetchSyncPages(session, token, queued, base)
+        if (update.cursor == session.cursor && update.acks.isEmpty()) return@withLock SyncResult()
+        commitSync(session, base, update)
+        SyncResult(update.ignored)
+    }
+
+    /** Apply server pages in cursor order to the in-memory server projection before touching Room. */
+    private suspend fun fetchSyncPages(
+        session: SessionRow,
+        token: String,
+        queued: List<OutboxRow>,
+        base: Projection
+    ): SyncUpdate {
+        var cursor = session.cursor
         val acks = linkedSetOf<String>()
+        val sent = queued.map { it.id }.toSet()
         var ignored = 0
         var body: JSONObject? = if (queued.isEmpty()) {
             null
         } else {
-            JSONObject().put("after", cursor).put(
-                "mutations",
-                JSONArray(
-                    queued.map {
-                        JSONObject(it.json)
-                    }
-                )
-            )
+            JSONObject().put("after", cursor).put("mutations", JSONArray(queued.map { JSONObject(it.json) }))
         }
         var pages = 0
         do {
-            val r = transport.call(
-                s.endpoint,
-                if (body ==
-                    null
-                ) {
-                    "/v1/sync?after=$cursor"
-                } else {
-                    "/v1/sync"
-                },
+            val response = transport.call(
+                session.endpoint,
+                if (body == null) "/v1/sync?after=$cursor" else "/v1/sync",
                 if (body == null) "GET" else "POST",
                 token,
                 body
             )
-            val next = r.getLong("cursor")
+            val next = response.getLong("cursor")
             require(next >= cursor)
-            val arr = r.getJSONArray("changes")
-            for (i in 0 until arr.length()) {
-                val ch = arr.getJSONObject(i)
-                val c = ch.getLong("cursor")
-                require(c > cursor && c <= next)
-                base.apply(ch.getJSONObject("mutation"))
-                cursor = c
-            }
-            val more = r.getBoolean("hasMore")
+            val changes = response.getJSONArray("changes")
+            cursor = applyChanges(base, changes, cursor, next)
+            val more = response.getBoolean("hasMore")
             // Final page may advance past ignored operations, which have no visible change record.
-            require(!more || (arr.length() > 0 && next == cursor))
+            require(!more || (changes.length() > 0 && next == cursor))
             cursor = next
-            val ack = r.getJSONArray("acks")
-            val sent = queued.map { it.id }.toSet()
-            for (i in 0 until ack.length()) {
-                val a = ack.getJSONObject(i)
-                val id = a.getString("id")
-                require(id in sent)
-                val status = a.getString("status")
-                require(status == "applied" || status == "ignored")
-                if (acks.add(id) && status == "ignored") ignored++
-            }
+            ignored += recordAcks(response.getJSONArray("acks"), sent, acks)
             body = null
             pages++
-            require(pages <= 500)
+            require(pages <= MAX_SYNC_PAGES)
             if (!more) break
         } while (true)
         require(acks.size == queued.size)
-        if (cursor == s.cursor && acks.isEmpty()) return@withLock SyncResult()
-        db.withTransaction {
-            val current = requireNotNull(dao.session())
-            check(current.deviceId == s.deviceId && current.cursor == s.cursor)
-            if (acks.isNotEmpty()) dao.ack(acks.toList())
-            val optimistic = Projection.decode(base.encode())
-            dao.allOutbox().forEach { optimistic.apply(JSONObject(it.json)) }
-            // Local-only lists are untouched. UUID collisions fail closed rather than overwrite.
-            val localIds = dao.allLists().filterNot { it.shared }.map { it.id }.toSet()
-            check(optimistic.lists.keys.none { it in localIds })
-            val localItems = dao.localItemIds().toSet()
-            check(optimistic.items.keys.none { it in localItems })
-            dao.allLists().filter { it.shared }.forEach {
-                dao.removeItems(it.id)
-                dao.removeList(it.id)
-            }
-            optimistic.lists.values.forEach { dao.putList(it) }
-            optimistic.items.values.forEach { dao.putItem(it) }
-            // Bound individual cursor-window rows even for large households.
-            val data = java.util.Base64.getEncoder().encodeToString(base.encode().toByteArray(Charsets.UTF_8))
-            dao.clearProjection()
-            dao.putChunks(data.chunked(64 * 1024).mapIndexed { i, chunk -> ProjectionChunk(i, chunk) })
-            dao.putSession(current.copy(cursor = cursor))
-        }
-        SyncResult(ignored)
+        return SyncUpdate(cursor, acks, ignored)
     }
+
+    private fun applyChanges(base: Projection, changes: JSONArray, start: Long, next: Long): Long {
+        var cursor = start
+        for (i in 0 until changes.length()) {
+            val change = changes.getJSONObject(i)
+            val changeCursor = change.getLong("cursor")
+            require(changeCursor > cursor && changeCursor <= next)
+            base.apply(change.getJSONObject("mutation"))
+            cursor = changeCursor
+        }
+        return cursor
+    }
+
+    private fun recordAcks(response: JSONArray, sent: Set<String>, acks: MutableSet<String>): Int {
+        var ignored = 0
+        for (i in 0 until response.length()) {
+            val ack = response.getJSONObject(i)
+            val id = ack.getString("id")
+            require(id in sent)
+            val status = ack.getString("status")
+            require(status == "applied" || status == "ignored")
+            if (acks.add(id) && status == "ignored") ignored++
+        }
+        return ignored
+    }
+
+    /** Reproject remaining outbox mutations and commit all sync state in one transaction. */
+    private suspend fun commitSync(session: SessionRow, base: Projection, update: SyncUpdate) = db.withTransaction {
+        val current = requireNotNull(dao.session())
+        check(current.deviceId == session.deviceId && current.cursor == session.cursor)
+        if (update.acks.isNotEmpty()) dao.ack(update.acks.toList())
+        val optimistic = Projection.decode(base.encode())
+        dao.allOutbox().forEach { optimistic.apply(JSONObject(it.json)) }
+        // Local-only lists are untouched. UUID collisions fail closed rather than overwrite.
+        val localIds = dao.allLists().filterNot { it.shared }.map { it.id }.toSet()
+        check(optimistic.lists.keys.none { it in localIds })
+        val localItems = dao.localItemIds().toSet()
+        check(optimistic.items.keys.none { it in localItems })
+        dao.allLists().filter { it.shared }.forEach {
+            dao.removeItems(it.id)
+            dao.removeList(it.id)
+        }
+        optimistic.lists.values.forEach { dao.putList(it) }
+        optimistic.items.values.forEach { dao.putItem(it) }
+        // Bound individual cursor-window rows even for large households.
+        val data = java.util.Base64.getEncoder().encodeToString(base.encode().toByteArray(Charsets.UTF_8))
+        dao.clearProjection()
+        dao.putChunks(data.chunked(PROJECTION_CHUNK_SIZE).mapIndexed { i, chunk -> ProjectionChunk(i, chunk) })
+        dao.putSession(current.copy(cursor = update.cursor))
+    }
+
     companion object {
         fun open(context: Context): ShoppingRepository =
             ShoppingRepository(Room.databaseBuilder(context, ShoppingDatabase::class.java, "shopping.db").build())
