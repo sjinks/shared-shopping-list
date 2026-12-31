@@ -1,0 +1,23 @@
+# Keep Detekt's default rules; these overrides account for idiomatic Compose.
+build:
+  maxIssues: 0
+complexity:
+  LongParameterList:
+    ignoreDefaultParameters: true
+    ignoreAnnotated: ['Composable']
+  LongMethod:
+    threshold: 60
+  CyclomaticComplexMethod:
+    threshold: 15
+  NestedBlockDepth:
+    threshold: 4
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+style:
+  # Formatting and line length are enforced by ktlint.
+  MaxLineLength:
+    active: false
+  MagicNumber:
+    # UI dimensions, colors, and existing protocol constants use property declarations.
+    ignorePropertyDeclaration: true

@@ -12,6 +12,26 @@ Use Gradle 8.13, JDK 21, Android SDK 36 and Build Tools 35.0.0:
 
 On an isolated device/emulator, `./gradlew :app:connectedDebugAndroidTest` runs real Room persistence/reopen, UI entry and translation tests, and a deterministic two-device sync/transport-retry simulation. The simulation is not a substitute for running the Android app against the actual local Worker. The backend has separate local D1 integration tests.
 
+## Kotlin code quality
+
+Run before opening or updating a PR:
+
+```sh
+./gradlew spotlessApply
+./gradlew spotlessCheck detekt :app:assembleDebugAndroidTest :app:lintDebug
+```
+
+Spotless pins ktlint 1.8.0; the repository uses Android Kotlin style,
+four-space indentation, a 120-character line limit, explicit imports, and
+Compose-compatible function naming. Detekt 1.23.8 runs source-only against
+hand-written production and test Kotlin, isolated from the app's Kotlin
+compiler. The checked-in baseline records existing findings, not allowed
+new debt; remove entries when the underlying issue is fixed. CI fails on
+any new finding. Do not regenerate the baseline to hide new violations.
+The automatic quality workflow also builds the instrumentation test APK to catch
+Android test compilation errors before the manually dispatched device suite.
+Android Lint still checks Android-specific correctness and accessibility.
+
 ## Pair two test emulators
 
 Start the local backend according to its development instructions, no deployment. Make it accessible at emulator host loopback `http://10.0.2.2:8787` (or an explicitly configured HTTPS test endpoint). Debug build only offers live pairing; cleartext is limited by debug network-security config to localhost/127.0.0.1/10.0.2.2. Default offline operation makes no network calls.
