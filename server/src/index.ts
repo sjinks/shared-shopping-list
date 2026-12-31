@@ -2,6 +2,8 @@ interface Env {
   DB: D1Database;
   LOCAL_ONLY?: string;
   RATE_LIMIT_SECRET?: string;
+  PILOT_MODE?: string;
+  PILOT_ENROLLMENT_CODE?: string;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -181,16 +183,46 @@ async function authenticate(env: Env, request: Request): Promise<Device> {
   return device;
 }
 function owner(device: Device): void { if (device.role !== 'owner') throw new ApiError(403, 'forbidden'); }
+async function pairedDevice(env: Env, rawToken: string, role: Role): Promise<Response | null> {
+  const device = await env.DB.prepare('SELECT id,household_id FROM devices WHERE token_hash=? AND role=?')
+    .bind(await hash(rawToken), role).first<{ id: string; household_id: string }>();
+  return device ? json({ householdId: device.household_id, deviceId: device.id, token: rawToken, role }) : null;
+}
 async function createHousehold(env: Env, request: Request): Promise<Response> {
   await pairRate(env, request, 'create', 5);
-  const data = await body(request); keys(data, ['deviceName']);
+  const data = await body(request);
+  const local = env.LOCAL_ONLY === 'true';
+  if (local) {
+    keys(data, ['deviceName']);
+  } else {
+    keys(data, ['deviceName', 'enrollmentCode', 'deviceToken']);
+    const provided = token(data.enrollmentCode);
+    const expected = env.PILOT_ENROLLMENT_CODE!;
+    // Cloudflare extends SubtleCrypto; the bundled DOM type omits the method.
+    const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean };
+    if (!subtle.timingSafeEqual(textEncoder.encode(provided), textEncoder.encode(expected))) {
+      throw new ApiError(403, 'enrollment_denied');
+    }
+  }
   const name = str(data.deviceName, 1, 80);
-  const householdId = crypto.randomUUID(), deviceId = crypto.randomUUID(), rawToken = randomToken();
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO households(id) VALUES(?)').bind(householdId),
-    env.DB.prepare("INSERT INTO devices(id,household_id,token_hash,name,role) VALUES(?,?,?,?,'owner')")
-      .bind(deviceId, householdId, await hash(rawToken), name),
+  const rawToken = local ? randomToken() : token(data.deviceToken);
+  if (!local) {
+    const previous = await pairedDevice(env, rawToken, 'owner');
+    if (previous) return previous;
+  }
+  const householdId = crypto.randomUUID(), deviceId = crypto.randomUUID();
+  const results = await env.DB.batch([
+    env.DB.prepare('INSERT INTO households(id) SELECT ? WHERE ?=1 OR NOT EXISTS (SELECT 1 FROM households)')
+      .bind(householdId, local ? 1 : 0),
+    env.DB.prepare(`INSERT INTO devices(id,household_id,token_hash,name,role)
+      SELECT ?,id,?,?,'owner' FROM households WHERE id=?`)
+      .bind(deviceId, await hash(rawToken), name, householdId),
   ]);
+  if (!results[0]?.meta.changes) {
+    const previous = await pairedDevice(env, rawToken, 'owner');
+    if (previous) return previous;
+    throw new ApiError(409, 'pilot_household_exists');
+  }
   return json({ householdId, deviceId, token: rawToken, role: 'owner' }, 201);
 }
 async function createInvite(env: Env, request: Request, device: Device): Promise<Response> {
@@ -210,10 +242,17 @@ async function createInvite(env: Env, request: Request, device: Device): Promise
 }
 async function join(env: Env, request: Request): Promise<Response> {
   await pairRate(env, request, 'join', 60);
-  const data = await body(request); keys(data, ['deviceName', 'inviteToken']);
+  const data = await body(request);
+  const local = env.LOCAL_ONLY === 'true';
+  keys(data, local ? ['deviceName', 'inviteToken'] : ['deviceName', 'inviteToken', 'deviceToken']);
   const name = str(data.deviceName, 1, 80);
   const inviteHash = await hash(token(data.inviteToken));
-  const deviceId = crypto.randomUUID(), rawToken = randomToken();
+  const rawToken = local ? randomToken() : token(data.deviceToken);
+  if (!local) {
+    const previous = await pairedDevice(env, rawToken, 'member');
+    if (previous) return previous;
+  }
+  const deviceId = crypto.randomUUID();
   const now = Date.now();
   // Both writes and returned household ID are in one atomic D1 batch. A second
   // concurrent join cannot insert after the first consumed the invite.
@@ -227,7 +266,13 @@ async function join(env: Env, request: Request): Promise<Response> {
     env.DB.prepare('SELECT household_id FROM devices WHERE id=?').bind(deviceId),
   ]);
   const row = result[2]?.results[0] as { household_id: string } | undefined;
-  if (!row) throw new ApiError(404, 'invite_not_found');
+  if (!row) {
+    if (!local) {
+      const previous = await pairedDevice(env, rawToken, 'member');
+      if (previous) return previous;
+    }
+    throw new ApiError(404, 'invite_not_found');
+  }
   return json({ householdId: row.household_id, deviceId, token: rawToken, role: 'member' }, 201);
 }
 
@@ -322,7 +367,11 @@ export default {
       if (env.LOCAL_ONLY === 'true' && !['127.0.0.1', 'localhost', '[::1]', '10.0.2.2'].includes(url.hostname)) {
         throw new ApiError(503, 'local_only');
       }
-      if (env.LOCAL_ONLY !== 'true' && !env.RATE_LIMIT_SECRET) throw new ApiError(503, 'not_configured');
+      if (env.LOCAL_ONLY !== 'true' && (
+        env.PILOT_MODE !== 'true' || !TOKEN.test(env.RATE_LIMIT_SECRET ?? '') ||
+        !TOKEN.test(env.PILOT_ENROLLMENT_CODE ?? '') ||
+        env.RATE_LIMIT_SECRET === env.PILOT_ENROLLMENT_CODE
+      )) throw new ApiError(503, 'not_configured');
       if (env.LOCAL_ONLY !== 'true' && url.protocol !== 'https:') throw new ApiError(400, 'https_required');
       const path = url.pathname, method = request.method;
       if (path === '/v1/health' && method === 'GET') return json({ ok: true });

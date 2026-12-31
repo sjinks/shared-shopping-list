@@ -1,5 +1,6 @@
 package com.example.sharedshopping
 
+import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.ui.semantics.SemanticsActions
@@ -21,10 +22,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -173,6 +181,102 @@ class ShoppingTest {
         }
     }
 
+    @Test fun pilotPairingTokenSurvivesDatabaseReopenAndIsNotStoredInPlaintext() = runBlocking {
+        val dbName = "test-pairing-" + System.nanoTime() + ".db"
+        val endpoint = "https://pilot.example.test"
+        try {
+            val firstDb = Room.databaseBuilder(ctx, ShoppingDatabase::class.java, dbName).build()
+            val first = try {
+                PilotPairing(firstDb.dao(), KeyVault()).prepare(endpoint, null).also {
+                    assertTrue(it.token.matches(Regex("[0-9a-f]{64}")))
+                    assertNotEquals(it.token, firstDb.dao().meta(it.key)?.value)
+                }
+            } finally {
+                firstDb.close()
+            }
+            val reopened = Room.databaseBuilder(ctx, ShoppingDatabase::class.java, dbName).build()
+            try {
+                val retry = PilotPairing(reopened.dao(), KeyVault()).prepare(endpoint, null)
+                assertEquals(first.token, retry.token)
+                val join = PilotPairing(reopened.dao(), KeyVault()).prepare(endpoint, "a".repeat(first.token.length))
+                assertNotEquals(first.token, join.token)
+                reopened.dao().removeMeta(first.key)
+                assertNull(reopened.dao().meta(first.key))
+                assertNotEquals(first.token, PilotPairing(reopened.dao(), KeyVault()).prepare(endpoint, null).token)
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            ctx.deleteDatabase(dbName)
+        }
+    }
+
+    @Test fun importRejectsChangedSharingStateAndKeepsLocalDestinationPrivate() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(ctx, ShoppingDatabase::class.java).build()
+        try {
+            val repo = ShoppingRepository(db, TestVault, FakeServer())
+            repo.pair("https://example.test", "Owner", null)
+            val local = repo.newList("Groceries")
+            val shared = repo.newList("Groceries")
+            repo.shareList(shared)
+            val before = db.dao().allOutbox()
+            val rows = listOf(ImportRow("Milk"))
+            assertTrue(runCatching { repo.importItems(shared, rows, expectedShared = false) }.isFailure)
+            assertTrue(db.dao().listItems(shared).isEmpty())
+            assertEquals(before, db.dao().allOutbox())
+            repo.importItems(local, rows, expectedShared = false)
+            assertEquals("Milk", db.dao().listItems(local).single().name)
+            assertEquals(before, db.dao().allOutbox())
+            repo.importItems(shared, rows, expectedShared = true)
+            assertEquals("Milk", db.dao().listItems(shared).single().name)
+            assertEquals(before.size + 1, db.dao().allOutbox().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun syncCooldownBlocksEveryRefreshTriggerUntilDeadline() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(ctx, ShoppingDatabase::class.java).build()
+        var model: ShoppingModel? = null
+        val pollInterval = 8_000L
+        val cooldown = 60_000L
+        val server = FakeServer()
+        var now = 0L
+        try {
+            val repo = ShoppingRepository(db, TestVault, server)
+            repo.pair("https://example.test", "Owner", null)
+            val active = withContext(Dispatchers.Main) {
+                ShoppingModel(ctx.applicationContext as Application, repo) { now }
+            }
+            model = active
+            withTimeout(5_000L) { active.session.filterNotNull().first() }
+            server.rateLimitNext = true
+            withContext(Dispatchers.Main) {
+                active.refresh()
+                assertEquals(SyncState.RATE_LIMITED, active.syncState.value)
+                assertEquals(cooldown, active.rateLimitRemainingMillis())
+                assertEquals(1, server.syncCalls)
+
+                // A poller was already asleep; a restarted foreground loop and manual refresh
+                // call the same entry point. None may send a request early.
+                now = pollInterval
+                active.refresh()
+                now = cooldown - 1
+                active.refresh()
+                active.refresh()
+                assertEquals(1, server.syncCalls)
+                assertEquals(1L, active.rateLimitRemainingMillis())
+                now = cooldown
+                active.refresh()
+                assertEquals(2, server.syncCalls)
+                assertEquals(SyncState.DONE, active.syncState.value)
+            }
+        } finally {
+            withContext(Dispatchers.Main) { model?.viewModelScope?.cancel() }
+            db.close()
+        }
+    }
+
     @Test fun twoDevicesConvergeAndTransportRetryDoesNotDuplicate() = runBlocking {
         val aDb = Room.inMemoryDatabaseBuilder(ctx, ShoppingDatabase::class.java).build()
         val bDb = Room.inMemoryDatabaseBuilder(ctx, ShoppingDatabase::class.java).build()
@@ -218,6 +322,8 @@ private object TestVault : TokenStore {
     override fun open(sealed: String) = sealed.removePrefix("sealed:").reversed()
 }
 
+private const val TEST_HTTP_RATE_LIMIT = 429
+
 /** Tests transport retry and projection contract, not the production Worker implementation. */
 private class FakeServer : SyncTransport {
     private val projection = Projection()
@@ -226,6 +332,9 @@ private class FakeServer : SyncTransport {
     private val receipts = mutableMapOf<String, Boolean>()
     private var device = 0
     var dropResponse = false
+    var rateLimitNext = false
+    var syncCalls = 0
+        private set
     override suspend fun call(
         endpoint: String,
         path: String,
@@ -245,6 +354,11 @@ private class FakeServer : SyncTransport {
                     "member"
                 }
             ).put("token", if (device == 1) "a".repeat(64) else "b".repeat(64))
+        }
+        syncCalls++
+        if (rateLimitNext) {
+            rateLimitNext = false
+            throw SyncException(TEST_HTTP_RATE_LIMIT)
         }
         val after = body?.getLong("after") ?: path.substringAfter("after=").toLong()
         val acks = JSONArray()

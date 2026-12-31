@@ -100,6 +100,9 @@ interface ShoppingDao {
     @Query("SELECT * FROM metadata WHERE key=:key")
     suspend fun meta(key: String): MetaRow?
 
+    @Query("DELETE FROM metadata WHERE key=:key")
+    suspend fun removeMeta(key: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putList(row: ListRow)
 

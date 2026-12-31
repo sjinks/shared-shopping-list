@@ -2,7 +2,7 @@
 
 A deliberately small Android shopping checklist for households. The solo app
 works without an account or connectivity. Household sync is optional; the
-development backend is local only. English and Ukrainian are first-class
+development backend runs locally; a separate, restricted family pilot can be deployed after owner approval. English and Ukrainian are first-class
 languages, including onboarding, feedback, and accessibility labels.
 
 ## Product goals
@@ -26,9 +26,7 @@ languages, including onboarding, feedback, and accessibility labels.
 - `server/`: local Cloudflare Workers + D1 implementation, no deployed service.
 - `docs/sync-api.md`: explicit v1 API and conflict model.
 
-No real service URL, account, ad SDK, billing, paid infrastructure, production
-signing, or store publication is configured. Do not deploy or use real household
-data before acceptance/security/privacy review.
+See [private family pilot](docs/family-pilot.md) for the separate HTTPS test deployment and two-phone acceptance. No production service, ad SDK, billing, paid infrastructure, production signing, or store publication is configured. Do not use real or sensitive household data in the pilot.
 
 ## Acceptance scenarios
 

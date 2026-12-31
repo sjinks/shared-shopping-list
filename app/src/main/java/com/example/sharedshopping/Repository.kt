@@ -78,30 +78,32 @@ internal class ShoppingRepository(
             if (list.shared) queue(createItem(row))
             row.id
         }
-    suspend fun importItems(listId: String, lines: List<ImportRow>) = db.withTransaction {
-        require(lines.size in 1..MAX_IMPORT_ITEMS && lines.all(::validImportedRow))
-        val list = requireNotNull(dao.list(listId))
-        var position = dao.listItems(listId).lastOrNull()?.position
-        lines.forEach { item ->
-            position = positionAfter(position)
-            val row =
-                ItemRow(
-                    uid(),
-                    listId,
-                    item.name.trim(),
-                    item.quantity.trim(),
-                    item.note.trim(),
-                    item.checked,
-                    position!!
+    suspend fun importItems(listId: String, lines: List<ImportRow>, expectedShared: Boolean? = null) =
+        db.withTransaction {
+            require(lines.size in 1..MAX_IMPORT_ITEMS && lines.all(::validImportedRow))
+            val list = requireNotNull(dao.list(listId))
+            require(expectedShared == null || expectedShared == list.shared)
+            var position = dao.listItems(listId).lastOrNull()?.position
+            lines.forEach { item ->
+                position = positionAfter(position)
+                val row =
+                    ItemRow(
+                        uid(),
+                        listId,
+                        item.name.trim(),
+                        item.quantity.trim(),
+                        item.note.trim(),
+                        item.checked,
+                        position!!
+                    )
+                dao.putItem(row)
+                dao.putSuggestion(
+                    SuggestionRow(row.name.lowercase(java.util.Locale.ROOT), row.name, System.currentTimeMillis())
                 )
-            dao.putItem(row)
-            dao.putSuggestion(
-                SuggestionRow(row.name.lowercase(java.util.Locale.ROOT), row.name, System.currentTimeMillis())
-            )
-            if (list.shared) queue(createItem(row))
+                if (list.shared) queue(createItem(row))
+            }
+            dao.pruneSuggestions()
         }
-        dao.pruneSuggestions()
-    }
 
     // The editor can outlive a remote change to the same item. Only submit
     // fields changed relative to its opening snapshot; the transaction below
@@ -200,32 +202,53 @@ internal class ShoppingRepository(
         queue(createList(list))
         dao.listItems(id).forEach { queue(createItem(it)) }
     }
-    suspend fun pair(endpoint: String, name: String, invite: String?) = network.withLock {
-        require(dao.session() == null)
-        val url = requireNotNull(validEndpoint(endpoint, BuildConfig.DEBUG))
-        require(validDeviceName(name))
-        val body = JSONObject().put("deviceName", name.trim())
-        if (invite != null) {
-            require(invite.matches(Regex("[0-9a-f]{64}")))
-            body.put("inviteToken", invite)
-        }
-        val response = transport.call(url, if (invite == null) "/v1/households" else "/v1/join", "POST", body = body)
-        val token = response.getString("token")
-        require(token.matches(Regex("[0-9a-f]{64}")))
-        val role = response.getString("role")
-        require(role in listOf("owner", "member"))
-        db.withTransaction {
-            dao.putSession(
-                SessionRow(
-                    endpoint = url,
-                    householdId = response.getString("householdId"),
-                    deviceId = response.getString("deviceId"),
-                    role = role,
-                    encryptedToken = vault.seal(token)
-                )
+    suspend fun pair(endpoint: String, name: String, invite: String?, enrollmentCode: String? = null) =
+        network.withLock {
+            require(dao.session() == null)
+            val url = requireNotNull(validEndpoint(endpoint, BuildConfig.DEBUG && !BuildConfig.PILOT_MODE))
+            if (BuildConfig.PILOT_MODE) require(url == BuildConfig.PILOT_ENDPOINT)
+            require(validDeviceName(name))
+            val body = JSONObject().put("deviceName", name.trim())
+            val pilot = if (BuildConfig.PILOT_MODE) PilotPairing(dao, vault).prepare(url, invite) else null
+            if (pilot != null) body.put("deviceToken", pilot.token)
+            if (invite != null) {
+                require(invite.matches(Regex("[0-9a-f]{64}")))
+                body.put("inviteToken", invite)
+            } else if (enrollmentCode != null) {
+                require(enrollmentCode.matches(Regex("[0-9a-f]{64}")))
+                require(url.startsWith("https://"))
+                body.put("enrollmentCode", enrollmentCode)
+            }
+            val response = transport.call(
+                url,
+                if (invite ==
+                    null
+                ) {
+                    "/v1/households"
+                } else {
+                    "/v1/join"
+                },
+                "POST",
+                body = body
             )
+            val token = response.getString("token")
+            require(token.matches(Regex("[0-9a-f]{64}")))
+            require(pilot == null || token == pilot.token)
+            val role = response.getString("role")
+            require(role in listOf("owner", "member"))
+            db.withTransaction {
+                if (pilot != null) dao.removeMeta(pilot.key)
+                dao.putSession(
+                    SessionRow(
+                        endpoint = url,
+                        householdId = response.getString("householdId"),
+                        deviceId = response.getString("deviceId"),
+                        role = role,
+                        encryptedToken = vault.seal(token)
+                    )
+                )
+            }
         }
-    }
     suspend fun invite(): String = network.withLock {
         val s = requireNotNull(dao.session())
         require(s.role == "owner")

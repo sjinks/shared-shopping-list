@@ -2,9 +2,9 @@
 
 A private-list API for optional household sync. Android is still responsible for local storage, outbox and offline UI. API contract: [sync-api.md](../docs/sync-api.md).
 
-## Local testing only
+## Local testing (default)
 
-Use Node 24 and npm. Dependencies are pinned in package-lock.json. No Cloudflare account, real database, credentials, subscription or deployment are needed. The checked-in database ID is deliberately a dummy ID and the worker's local-only guard rejects non-loopback hosts (Android emulator's host alias is also allowed). Do not run remote migration or deployment commands.
+Use Node 24 and npm. Dependencies are pinned in package-lock.json. No Cloudflare account, real database, credentials, subscription or deployment are needed. The checked-in database ID is deliberately a dummy ID and the worker's local-only guard rejects non-loopback hosts (Android emulator's host alias is also allowed). Do not run remote migration or deployment commands against this local config. The separate [family pilot](../docs/family-pilot.md) is explicit and restricted.
 
 ```sh
 npm ci

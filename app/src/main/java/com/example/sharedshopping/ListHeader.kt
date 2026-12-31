@@ -172,6 +172,7 @@ private fun SyncStatus(syncState: SyncState, pending: Int) {
         syncState == SyncState.AUTH -> stringResource(R.string.sync_auth)
         syncState == SyncState.OFFLINE -> stringResource(R.string.sync_offline, pending)
         syncState == SyncState.FAILED -> stringResource(R.string.sync_failed, pending)
+        syncState == SyncState.RATE_LIMITED -> stringResource(R.string.sync_rate_limited, pending)
         pending > 0 -> stringResource(R.string.sync_pending, pending)
         syncState == SyncState.SYNCING -> stringResource(R.string.syncing)
         syncState == SyncState.DONE -> stringResource(R.string.sync_done)

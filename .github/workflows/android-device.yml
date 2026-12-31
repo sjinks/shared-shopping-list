@@ -6,6 +6,11 @@ on:
         description: Test two Android client stores against the local Worker
         type: boolean
         default: false
+      pilot_endpoint:
+        description: HTTPS workers.dev endpoint for an isolated family-test APK (optional)
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -102,3 +107,39 @@ jobs:
           if os.environ.get("LOCAL_SYNC") == "true" and (set(live_sync_results) != expected or not all(live_sync_results.values())):
               raise SystemExit("Opted-in local Worker tests did not both run successfully")
           PYTHON
+  pilot-apk:
+    if: inputs.pilot_endpoint != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install SDK
+        run: |
+          "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Assemble side-by-side family-test APK
+        env:
+          PILOT_ENDPOINT: ${{ inputs.pilot_endpoint }}
+        run: |
+          set -euo pipefail
+          [[ "$PILOT_ENDPOINT" =~ ^https://[a-z0-9.-]+\.workers\.dev$ ]]
+          ./gradlew --no-daemon spotlessCheck detekt :app:testDebugUnitTest :app:assembleDebug \
+            -PpilotPreview=true "-PpilotEndpoint=$PILOT_ENDPOINT"
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='com.example.sharedshopping.pilot'"
+          "$tools/apksigner" verify --print-certs "$apk"
+          mkdir -p pilot-artifact
+          cp "$apk" pilot-artifact/shopping-list-family-test.apk
+          sha256sum pilot-artifact/shopping-list-family-test.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shopping-list-family-test
+          path: pilot-artifact/shopping-list-family-test.apk
+          retention-days: 7
+          if-no-files-found: error

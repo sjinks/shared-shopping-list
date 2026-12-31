@@ -21,3 +21,21 @@ jobs:
           "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
       - name: Kotlin formatting, static analysis and test compilation
         run: ./gradlew --no-daemon spotlessCheck detekt :app:assembleDebugAndroidTest
+      - name: Compile isolated pilot APK
+        run: ./gradlew --no-daemon :app:assembleDebug -PpilotPreview=true -PpilotEndpoint=https://shared-shopping-list-pilot.example.workers.dev
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm test

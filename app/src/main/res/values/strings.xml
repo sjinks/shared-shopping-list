@@ -100,4 +100,12 @@
   <string name="import_formatted_checkbox">Interpret quantities and notes on marked lines</string>
   <string name="import_invalid">No valid items. Use up to 100 items (120 characters per name) without secret codes.</string>
   <string name="import_edit_text">Edit text</string>
+  <string name="app_name_pilot">Shopping List (family test)</string>
+  <string name="pilot_sync_notice">Private family test. Use a household invitation or create one with the test access code. Pairing does not upload lists until you choose Share live again. Use only test items.</string>
+  <string name="pilot_enrollment_code">Test access code</string>
+  <string name="pair_access_denied">The test access code is incorrect.</string>
+  <string name="pair_invite_expired">The invitation expired or was used. Ask the household owner for a new one.</string>
+  <string name="pair_household_exists">A pilot household already exists. Join it with an invitation, or ask for help recovering access.</string>
+  <string name="pair_rate_limited">Too many attempts. Try again in a minute.</string>
+  <string name="sync_rate_limited">Please wait · pending: %1$d</string>
 </resources>

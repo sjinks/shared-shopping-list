@@ -5,6 +5,11 @@ plugins {
     id("com.google.devtools.ksp")
 }
 val sideBySidePreview = providers.gradleProperty("sideBySidePreview").orNull == "true"
+val pilotPreview = providers.gradleProperty("pilotPreview").orNull == "true"
+val pilotEndpoint = providers.gradleProperty("pilotEndpoint").orNull.orEmpty()
+require(!pilotPreview || pilotEndpoint.matches(Regex("https://[a-z0-9.-]+\\.workers\\.dev"))) {
+    "Pilot builds require a dedicated HTTPS workers.dev endpoint"
+}
 
 android {
     namespace = "com.example.sharedshopping"
@@ -13,8 +18,10 @@ android {
         applicationId = "com.example.sharedshopping"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
+        buildConfigField("boolean", "PILOT_MODE", "false")
+        buildConfigField("String", "PILOT_ENDPOINT", "\"\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["localSync"] =
             providers.gradleProperty("localSyncTest").orElse("false").get()
@@ -33,8 +40,18 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix = if (sideBySidePreview) ".preview" else ".dev"
-            if (sideBySidePreview) manifestPlaceholders["launcherLabel"] = "@string/app_name_preview"
+            applicationIdSuffix = when {
+                pilotPreview -> ".pilot"
+                sideBySidePreview -> ".preview"
+                else -> ".dev"
+            }
+            if (pilotPreview) {
+                manifestPlaceholders["launcherLabel"] = "@string/app_name_pilot"
+                buildConfigField("boolean", "PILOT_MODE", "true")
+                buildConfigField("String", "PILOT_ENDPOINT", "\"$pilotEndpoint\"")
+            } else if (sideBySidePreview) {
+                manifestPlaceholders["launcherLabel"] = "@string/app_name_preview"
+            }
         }
     }
     buildFeatures {
